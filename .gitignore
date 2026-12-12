@@ -1,0 +1,7 @@
+# Folder cache Godot, dibuat otomatis saat project dibuka
+.godot/
+# Hasil export (APK dsb.)
+/build/
+*.apk
+*.aab
+export_credentials.cfg

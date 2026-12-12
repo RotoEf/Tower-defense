@@ -1,0 +1,22 @@
+{
+	"name": "Stage 1: Gerbang Lumenhold",
+	"tower_hp": 300,
+	"start_energy": 6,
+	"waves": [
+		{ "spawns": [ { "monster": "tikus", "count": 5, "lane": 0, "interval": 1.4 } ] },
+		{ "spawns": [ { "monster": "tikus", "count": 8, "lane": 0, "interval": 1.0 } ] },
+		{ "spawns": [
+			{ "monster": "kerangka", "count": 2, "lane": 3, "interval": 2.5 },
+			{ "monster": "tikus", "count": 6, "lane": 0, "interval": 0.9 }
+		] },
+		{ "spawns": [
+			{ "monster": "tikus", "count": 10, "lane": 0, "interval": 0.7 },
+			{ "monster": "kerangka", "count": 3, "lane": 0, "interval": 2.0 }
+		] },
+		{ "spawns": [
+			{ "monster": "kerangka", "count": 2, "lane": 2, "interval": 1.0 },
+			{ "monster": "kerangka", "count": 2, "lane": 4, "interval": 1.0 },
+			{ "monster": "tikus", "count": 14, "lane": 0, "interval": 0.5 }
+		] }
+	]
+}
