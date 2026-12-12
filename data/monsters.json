@@ -1,0 +1,22 @@
+{
+	"tikus": {
+		"name": "Tikus Kabut",
+		"hp": 40,
+		"speed": 85,
+		"wall_damage": 3,
+		"attack_interval": 1.0,
+		"size": 16,
+		"shape": "circle",
+		"color": "#9b6fd0"
+	},
+	"kerangka": {
+		"name": "Prajurit Kerangka",
+		"hp": 140,
+		"speed": 36,
+		"wall_damage": 10,
+		"attack_interval": 1.5,
+		"size": 26,
+		"shape": "square",
+		"color": "#bdbcae"
+	}
+}

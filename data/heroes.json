@@ -1,0 +1,50 @@
+{
+	"kael": {
+		"name": "Kael",
+		"role": "Penjaga depan",
+		"color": "#d9a441",
+		"cost": 3,
+		"attack": "melee",
+		"damage": 28,
+		"attack_interval": 0.8,
+		"range": 140,
+		"same_lane_only": true,
+		"skill_name": "Sumpah Perisai",
+		"slow": 0.2,
+		"ultimate_name": "Pedang Fajar",
+		"ultimate_damage": 220,
+		"ultimate_charge": 14
+	},
+	"bram": {
+		"name": "Bram",
+		"role": "Penembak jauh",
+		"color": "#4f8fd6",
+		"cost": 4,
+		"attack": "bullet",
+		"damage": 42,
+		"attack_interval": 1.3,
+		"range": 1100,
+		"same_lane_only": false,
+		"skill_name": "Bidik Lemah",
+		"ultimate_name": "Tembakan Terakhir",
+		"ultimate_damage": 600,
+		"ultimate_charge": 10
+	},
+	"pipa": {
+		"name": "Pipa",
+		"role": "Damage area",
+		"color": "#e0643c",
+		"cost": 5,
+		"attack": "bomb",
+		"damage": 22,
+		"attack_interval": 1.6,
+		"range": 650,
+		"same_lane_only": false,
+		"skill_name": "Sumbu Pendek",
+		"splash": 85,
+		"ultimate_name": "Tong Mesiu Raksasa",
+		"ultimate_damage": 160,
+		"ultimate_radius": 280,
+		"ultimate_charge": 9
+	}
+}

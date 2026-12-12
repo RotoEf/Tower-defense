@@ -1,0 +1,25 @@
+{
+	"name": "Stage 2: Malam Pertama",
+	"tower_hp": 300,
+	"start_energy": 7,
+	"waves": [
+		{ "spawns": [ { "monster": "tikus", "count": 8, "lane": 0, "interval": 0.9 } ] },
+		{ "spawns": [
+			{ "monster": "kerangka", "count": 3, "lane": 0, "interval": 2.0 },
+			{ "monster": "tikus", "count": 6, "lane": 0, "interval": 0.8 }
+		] },
+		{ "spawns": [ { "monster": "tikus", "count": 18, "lane": 0, "interval": 0.45 } ] },
+		{ "spawns": [
+			{ "monster": "kerangka", "count": 5, "lane": 0, "interval": 1.6 },
+			{ "monster": "tikus", "count": 10, "lane": 0, "interval": 0.6 }
+		] },
+		{ "spawns": [
+			{ "monster": "kerangka", "count": 1, "lane": 1, "interval": 0.3 },
+			{ "monster": "kerangka", "count": 1, "lane": 2, "interval": 0.3 },
+			{ "monster": "kerangka", "count": 1, "lane": 3, "interval": 0.3 },
+			{ "monster": "kerangka", "count": 1, "lane": 4, "interval": 0.3 },
+			{ "monster": "kerangka", "count": 1, "lane": 5, "interval": 2.0 },
+			{ "monster": "tikus", "count": 20, "lane": 0, "interval": 0.4 }
+		] }
+	]
+}
