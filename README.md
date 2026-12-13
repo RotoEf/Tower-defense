@@ -71,6 +71,19 @@ muncul tiap 1 detik. `lane` 0 = baris acak, 1 sampai 5 = baris tertentu (1 palin
 
 Tes otomatis bisa dijalankan dari terminal: `godot --headless res://tests/smoke_test.tscn`.
 
+## Membuat APK Android
+
+Preset export Android sudah ada di `export_presets.cfg` (landscape, arm64 + armv7, tanpa folder `tests/`).
+Di Godot: pasang export templates 4.6.1 dan Android SDK, lalu **Project > Export > Android > Export Project**.
+Dari terminal (kunci tanda tangan diberikan lewat variabel lingkungan, jangan di-commit):
+
+```
+GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/path/ke/kunci.keystore \
+GODOT_ANDROID_KEYSTORE_RELEASE_USER=alias \
+GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=sandi \
+godot --headless --export-release Android build/benteng-terakhir.apk
+```
+
 ## Belum ada (menyusul)
 
 Dialog cerita pembuka, XP dan naik level, Meriam Dinding, menu utama, suara, dan seni asli.
