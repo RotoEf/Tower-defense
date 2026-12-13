@@ -4,12 +4,15 @@ extends Node2D
 ##
 ## Isi layar (landscape):
 ## - Kiri: benteng "Jantung Lumen" dengan dinding. HP habis = kalah.
+## - Atas tembok: 5 petak untuk hero (jangkauan hero jarak jauh +20%).
 ## - Depan benteng: grid hero 3 kolom x 5 baris.
 ## - Kanan: monster muncul dan berjalan ke kiri, gelombang demi gelombang.
 ## - Bawah: HP benteng, energi Semangat, dan kartu hero.
 ##
 ## Cara main: ketuk kartu hero (butuh Semangat), lalu ketuk petak kosong di grid.
 ## Hero menyerang sendiri. Saat meteran hero penuh, ketuk kartunya untuk ultimate.
+## Untuk memindahkan hero: ketuk hero di medan, lalu ketuk petak tujuan (1 Semangat).
+## Kalau petak tujuan berisi hero lain, keduanya bertukar tempat.
 
 # --- Ukuran dan posisi (dalam piksel) ---
 const LANES := 5
@@ -19,12 +22,16 @@ const LANE_H := 100.0
 const WALL_X := 150.0
 const GRID_LEFT := 165.0
 const CELL_W := 95.0
+const WALL_COL := -1  # kolom khusus: petak di atas tembok
+const WALL_SLOT_LEFT := 62.0
+const WALL_RANGE_BONUS := 1.2
 
 # --- Aturan dasar ---
 const ENERGY_MAX := 10.0
 const ENERGY_PER_SEC := 0.5
 const FIRST_WAVE_DELAY := 6.0
 const WAVE_BREAK := 4.0
+const MOVE_COST := 1.0
 const HERO_ORDER := ["kael", "bram", "pipa"]
 
 var hero_defs: Dictionary
@@ -39,7 +46,8 @@ var is_over := false
 var monsters: Array[Monster] = []
 var placed: Dictionary = {}  # id hero -> Hero
 var grid: Dictionary = {}  # Vector2i(kolom, baris) -> Hero
-var selected_hero := ""
+var selected_hero := ""  # kartu hero yang dipilih untuk ditaruh
+var moving_hero: Hero = null  # hero di medan yang dipilih untuk dipindah
 
 var _wave_index := -1
 var _wave_active := false
@@ -137,7 +145,7 @@ func find_target(hero: Hero) -> Monster:
 		if hero.data.same_lane_only:
 			if m.lane != hero.lane or absf(m.position.x - hero.position.x) > hero.data.range:
 				continue
-		elif m.position.distance_to(hero.position) > hero.data.range:
+		elif m.position.distance_to(hero.position) > hero_range(hero):
 			continue
 		if best == null or m.position.x < best.position.x:
 			best = m
@@ -169,15 +177,39 @@ func lane_y(lane: int) -> float:
 
 
 func cell_center(cell: Vector2i) -> Vector2:
+	if cell.x == WALL_COL:
+		return Vector2((WALL_SLOT_LEFT + WALL_X) / 2.0, lane_y(cell.y))
 	return Vector2(GRID_LEFT + CELL_W * (cell.x + 0.5), lane_y(cell.y))
 
 
-func cell_at(pos: Vector2) -> Vector2i:
-	var c := int(floor((pos.x - GRID_LEFT) / CELL_W))
-	var r := int(floor((pos.y - FIELD_TOP) / LANE_H))
-	if c < 0 or c >= GRID_COLS or r < 0 or r >= LANES:
-		return Vector2i(-1, -1)
-	return Vector2i(c, r)
+func cell_rect(cell: Vector2i) -> Rect2:
+	var top := FIELD_TOP + LANE_H * cell.y + 4
+	if cell.x == WALL_COL:
+		return Rect2(WALL_SLOT_LEFT + 2, top, WALL_X - WALL_SLOT_LEFT - 4, LANE_H - 8)
+	return Rect2(GRID_LEFT + CELL_W * cell.x + 4, top, CELL_W - 8, LANE_H - 8)
+
+
+func all_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for r in LANES:
+		for c in range(WALL_COL, GRID_COLS):
+			cells.append(Vector2i(c, r))
+	return cells
+
+
+## Petak di posisi layar, atau null kalau bukan petak.
+func cell_at(pos: Vector2) -> Variant:
+	for cell in all_cells():
+		if cell_rect(cell).grow(4).has_point(pos):
+			return cell
+	return null
+
+
+## Jangkauan hero, termasuk bonus kalau berdiri di atas tembok.
+func hero_range(hero: Hero) -> float:
+	if hero.col == WALL_COL and not hero.data.same_lane_only:
+		return hero.data.range * WALL_RANGE_BONUS
+	return hero.data.range
 
 
 func field_center() -> Vector2:
@@ -185,17 +217,56 @@ func field_center() -> Vector2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_over or selected_hero == "":
+	if is_over:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var cell := cell_at(event.position)
-		if cell.x < 0:
+	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	var cell: Variant = cell_at(event.position)
+	if selected_hero != "":
+		# Menaruh hero baru dari kartu.
+		if cell == null:
 			selected_hero = ""
 		elif grid.has(cell):
 			show_banner("Petak sudah terisi", Color(1, 0.7, 0.4))
 		else:
 			_place_hero(selected_hero, cell)
-		_refresh_ui()
+	elif moving_hero:
+		# Memindahkan hero yang sudah dipilih.
+		if cell == null or grid.get(cell) == moving_hero:
+			moving_hero = null
+		else:
+			move_hero(moving_hero, cell)
+	elif cell != null and grid.has(cell):
+		# Ketuk hero di medan untuk memilihnya.
+		if energy < MOVE_COST:
+			show_banner("Butuh %d Semangat untuk pindah" % MOVE_COST, Color(1, 0.7, 0.4))
+		else:
+			moving_hero = grid[cell]
+	_refresh_ui()
+
+
+## Memindahkan hero ke petak lain. Kalau petak itu berisi hero, keduanya bertukar.
+func move_hero(hero: Hero, cell: Vector2i) -> void:
+	if energy < MOVE_COST:
+		show_banner("Semangat kurang", Color(1, 0.7, 0.4))
+		moving_hero = null
+		return
+	energy -= MOVE_COST
+	var from := Vector2i(hero.col, hero.lane)
+	var other: Hero = grid.get(cell)
+	grid.erase(from)
+	if other:
+		_put_hero(other, from)
+	_put_hero(hero, cell)
+	moving_hero = null
+
+
+func _put_hero(hero: Hero, cell: Vector2i) -> void:
+	grid[cell] = hero
+	hero.col = cell.x
+	hero.lane = cell.y
+	var tween := create_tween()
+	tween.tween_property(hero, "position", cell_center(cell), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _place_hero(hero_id: String, cell: Vector2i) -> void:
@@ -217,6 +288,7 @@ func _place_hero(hero_id: String, cell: Vector2i) -> void:
 func _on_card_pressed(hero_id: String) -> void:
 	if is_over:
 		return
+	moving_hero = null
 	if placed.has(hero_id):
 		var h: Hero = placed[hero_id]
 		h.use_ultimate()
@@ -281,6 +353,7 @@ func show_banner(text: String, color: Color) -> void:
 func _finish(won: bool) -> void:
 	is_over = true
 	selected_hero = ""
+	moving_hero = null
 	Engine.time_scale = 1.0
 	var panel: PanelContainer = _ui.result
 	var title: Label = _ui.result_title
@@ -327,35 +400,41 @@ func _draw() -> void:
 	for i in LANES:
 		var c := Color(0.27, 0.36, 0.25) if i % 2 == 0 else Color(0.24, 0.32, 0.22)
 		draw_rect(Rect2(0, FIELD_TOP + LANE_H * i, w, LANE_H), c)
-	# Grid hero.
-	for r in LANES:
-		for c in GRID_COLS:
-			var cell := Vector2i(c, r)
-			var rect := Rect2(GRID_LEFT + CELL_W * c + 4, FIELD_TOP + LANE_H * r + 4, CELL_W - 8, LANE_H - 8)
-			var free := not grid.has(cell)
-			if selected_hero != "" and free:
-				draw_rect(rect, Color(1, 1, 0.6, 0.18))
-				draw_rect(rect, Color(1, 1, 0.6, 0.8), false, 2.0)
-			else:
-				draw_rect(rect, Color(1, 1, 1, 0.12), false, 2.0)
-	# Benteng: dinding batu + menara kristal.
+	# Benteng: dinding batu, jalan di atas tembok, dan kristal Jantung Lumen.
 	var wall_color := Color(1, 0.5, 0.5) if _tower_flash > 0.0 else Color(0.55, 0.5, 0.42)
 	draw_rect(Rect2(0, FIELD_TOP - 20, WALL_X, LANE_H * LANES + 20), wall_color)
+	draw_rect(Rect2(WALL_SLOT_LEFT, FIELD_TOP - 20, WALL_X - WALL_SLOT_LEFT, LANE_H * LANES + 20), wall_color.darkened(0.15))
 	for i in 8:
-		draw_rect(Rect2(WALL_X - 18, FIELD_TOP - 20 + i * 64, 18, 40), wall_color.darkened(0.25))
-	var crystal_c := Vector2(WALL_X * 0.45, lane_y(2))
+		draw_rect(Rect2(WALL_X - 10, FIELD_TOP - 20 + i * 64, 10, 40), wall_color.darkened(0.35))
+	var crystal_c := Vector2(WALL_SLOT_LEFT / 2.0, lane_y(2))
 	var glow := clampf(tower_hp / tower_max_hp, 0.0, 1.0)
 	var crystal := PackedVector2Array([
-		crystal_c + Vector2(0, -90), crystal_c + Vector2(40, 0),
-		crystal_c + Vector2(0, 90), crystal_c + Vector2(-40, 0)])
+		crystal_c + Vector2(0, -90), crystal_c + Vector2(24, 0),
+		crystal_c + Vector2(0, 90), crystal_c + Vector2(-24, 0)])
 	draw_colored_polygon(crystal, Color(0.45, 0.85, 1.0).lerp(Color(0.35, 0.3, 0.4), 1.0 - glow))
 	# Retakan muncul saat HP turun.
 	var crack := Color(0.15, 0.12, 0.1)
 	if glow < 0.6:
-		draw_polyline(PackedVector2Array([Vector2(20, 120), Vector2(50, 170), Vector2(35, 220), Vector2(70, 270)]), crack, 3.0)
+		draw_polyline(PackedVector2Array([Vector2(10, 110), Vector2(40, 160), Vector2(20, 210), Vector2(50, 260)]), crack, 3.0)
 	if glow < 0.3:
-		draw_polyline(PackedVector2Array([Vector2(110, 380), Vector2(80, 430), Vector2(115, 480), Vector2(90, 540)]), crack, 3.0)
+		draw_polyline(PackedVector2Array([Vector2(50, 390), Vector2(20, 440), Vector2(48, 490), Vector2(25, 545)]), crack, 3.0)
 		draw_polyline(crystal, crack, 2.0)
+	# Petak hero (di atas tembok dan di depan benteng).
+	var moving_cell := Vector2i(moving_hero.col, moving_hero.lane) if moving_hero else Vector2i(-99, -99)
+	for cell in all_cells():
+		var rect := cell_rect(cell)
+		var free := not grid.has(cell)
+		if cell == moving_cell:
+			draw_rect(rect, Color(0.6, 0.9, 1.0, 0.25))
+			draw_rect(rect, Color(0.6, 0.9, 1.0), false, 4.0)
+		elif (selected_hero != "" or moving_hero) and free:
+			draw_rect(rect, Color(1, 1, 0.6, 0.18))
+			draw_rect(rect, Color(1, 1, 0.6, 0.8), false, 2.0)
+		elif moving_hero:
+			# Petak berisi hero lain: bisa ditukar.
+			draw_rect(rect, Color(0.6, 0.9, 1.0, 0.6), false, 2.0)
+		else:
+			draw_rect(rect, Color(1, 1, 1, 0.12), false, 2.0)
 
 
 # ---------------------------------------------------------------------------
@@ -493,11 +572,13 @@ func _refresh_ui() -> void:
 		_ui.wave.text = "Gelombang %d dalam %d..." % [_wave_index + 2, ceili(_break_timer)]
 
 	if selected_hero != "":
-		_ui.hint.text = "Ketuk petak kosong di grid untuk menaruh %s." % hero_defs[selected_hero].name
+		_ui.hint.text = "Ketuk petak kosong (di grid atau di atas tembok) untuk menaruh %s." % hero_defs[selected_hero].name
+	elif moving_hero:
+		_ui.hint.text = "Ketuk petak tujuan untuk memindah %s (1 Semangat). Ketuk hero lain untuk bertukar." % moving_hero.data.name
 	elif placed.is_empty():
 		_ui.hint.text = "Pilih kartu hero, lalu taruh di grid depan benteng."
 	else:
-		_ui.hint.text = "Meteran penuh? Ketuk kartu hero untuk ultimate."
+		_ui.hint.text = "Ketuk hero di medan untuk memindahnya. Meteran penuh? Ketuk kartunya untuk ultimate."
 
 	for hero_id in HERO_ORDER:
 		var card: Button = _cards[hero_id]
