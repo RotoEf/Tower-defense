@@ -1,4 +1,4 @@
-# Benteng Terakhir (prototipe)
+# Last Line Tower Defense (prototipe)
 
 Game tower defense untuk HP Android, dibuat dengan **Godot 4**. Jaga kristal
 **Jantung Lumen** di kiri layar dari **Gerombolan Kabut** yang datang dari kanan.
@@ -81,7 +81,7 @@ Dari terminal (kunci tanda tangan diberikan lewat variabel lingkungan, jangan di
 GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/path/ke/kunci.keystore \
 GODOT_ANDROID_KEYSTORE_RELEASE_USER=alias \
 GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=sandi \
-godot --headless --export-release Android build/benteng-terakhir.apk
+godot --headless --export-release Android build/last-line-tower-defense.apk
 ```
 
 ## Belum ada (menyusul)
