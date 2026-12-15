@@ -1,5 +1,6 @@
 // Town economy: gold, materials, equipment, tavern, blacksmith, church, traveling merchant, fortress upgrades.
 import { NAME_POOL } from './data.js';
+import { HEROES } from './heroes.js';
 
 export const SLOTS = { weapon: 'Senjata', armor: 'Zirah', acc: 'Aksesori' };
 export const ITEM_TIERS = {
@@ -111,10 +112,17 @@ export const tavernPrice = (state, r) => Math.round(TAVERN_PRICE[r] * (1 - 0.08 
 export function rollTavern(state) {
   const jobs = ['knight', 'archer', 'mage', 'healer'];
   const bonus = (state.buildings?.tavern || 1) - 1;
+  const owned = new Set((state.heroes || []).map(h => h.heroId).filter(Boolean));
   state.tavern = ['SSR', 'SR', 'R', 'N'].map(r => {
+    // Prefer one of the designed heroes of this rarity that the player doesn't own yet
+    const pool = HEROES.filter(d => d.rarity === r && !owned.has(d.id));
+    const level = { N: 1, R: 3, SR: 5, SSR: 8 }[r] + bonus;
+    if (pool.length) {
+      const d = pool[Math.floor(Math.random() * pool.length)]; owned.add(d.id);
+      return { heroId: d.id, rarity: r, name: d.name, job: d.job, title: d.title, level, sold: false };
+    }
     const name = NAME_POOL[Math.floor(Math.random() * NAME_POOL.length)];
-    const job = r === 'N' ? 'recruit' : jobs[Math.floor(Math.random() * jobs.length)];
-    return { rarity: r, name, job, level: { N: 1, R: 3, SR: 5, SSR: 8 }[r] + bonus, sold: false };
+    return { rarity: r, name, job: r === 'N' ? 'recruit' : jobs[Math.floor(Math.random() * jobs.length)], level, sold: false };
   });
 }
 

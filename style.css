@@ -121,3 +121,11 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
 #toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: #8b2a2a; padding: 8px 16px; border-radius: 6px; z-index: 20; }
 #toast.ok { background: #2a6b3a; }
 @media (max-width: 700px) { .hubhead .sub { display: none; } #hub-body { margin: 0 6px; padding: 8px; } #tabs { padding: 8px 6px 0; } }
+.avatar.sprite { background: radial-gradient(#3a3350, #1a1622); overflow: hidden; }
+.avatar.sprite img { width: 125%; height: 125%; object-fit: contain; object-position: 50% 15%; }
+.portrait { height: 110px; object-fit: contain; align-self: center; }
+#bench { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; align-items: center; font-size: .8rem; }
+#bench .bh { display: flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; }
+#bench .bh img { height: 34px; }
+#bench .bh.sel { outline: 2px solid #7fe6ff; }
+#bench .bh.down { opacity: .4; }

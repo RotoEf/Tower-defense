@@ -142,14 +142,14 @@ export function floorDef(f) {
 
 // Starting roster
 export const STARTING_HEROES = [
-  { name: 'Rowan Vale', rarity: 'SSR', job: 'commander', level: 1, traits: ['warBanner', 'shieldBanner', 'loudVoice', 'steadfast', 'grandOrder'] },
-  { name: 'Brannoc', rarity: 'R', job: 'knight', level: 3 },
-  { name: 'Ilsa Thorne', rarity: 'SR', job: 'knight', level: 2 },
-  { name: 'Merrow', rarity: 'SR', job: 'mage', level: 2 },
-  { name: 'Suster Calla', rarity: 'R', job: 'healer', level: 2 },
-  { name: 'Pip', rarity: 'N', job: 'archer', level: 4 },
-  { name: 'Tamsin', rarity: 'N', job: 'recruit', level: 3 },
-  { name: 'Oskar', rarity: 'N', job: 'recruit', level: 2 },
+  { heroId: 'rowan', name: 'Rowan Vale', rarity: 'SSR', job: 'commander', level: 1, traits: ['warBanner', 'shieldBanner', 'loudVoice', 'steadfast', 'grandOrder'] },
+  { heroId: 'brannoc', name: 'Brannoc', rarity: 'R', job: 'knight', level: 3 },
+  { heroId: 'ilsa', name: 'Ilsa Thorne', rarity: 'SR', job: 'knight', level: 2 },
+  { heroId: 'merrow', name: 'Merrow', rarity: 'SR', job: 'mage', level: 2 },
+  { heroId: 'calla', name: 'Suster Calla', rarity: 'R', job: 'healer', level: 2 },
+  { heroId: 'pip', name: 'Pip', rarity: 'N', job: 'archer', level: 4 },
+  { heroId: 'tamsin', name: 'Tamsin', rarity: 'N', job: 'recruit', level: 3 },
+  { heroId: 'oskar', name: 'Oskar', rarity: 'N', job: 'recruit', level: 2 },
 ];
 export const NAME_POOL = ['Edda', 'Corvin', 'Lysa', 'Hobb', 'Nell', 'Garrick', 'Wren', 'Dace', 'Mira', 'Tobin', 'Yara', 'Fenn',
   'Bastian', 'Rook', 'Isolde', 'Kestrel', 'Marek', 'Saffi', 'Torva', 'Aldo', 'Briar', 'Juno', 'Cass', 'Odile'];
