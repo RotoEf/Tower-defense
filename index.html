@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protect the Empire</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="title" class="screen">
+  <h1>Protect the Empire</h1>
+  <p class="tag">Pertahankan Thornegate. Taklukkan dungeon di bawah Danau Kelam.</p>
+  <button id="btn-new" class="gold big">Mulai Baru</button>
+  <button id="btn-continue" class="big">Lanjutkan</button>
+  <p class="sub">Prototipe v0.1 · tutorial + stage 1–50 (konten awal fokus di stage 1–5)</p>
+</section>
+
+<section id="story" class="screen hidden">
+  <h2 id="story-title"></h2>
+  <div id="story-text"></div>
+  <button id="story-next" class="gold">Lanjut ▸</button>
+</section>
+
+<section id="hub" class="screen hidden">
+  <header>
+    <div><b>Markas Thornegate</b> · <span id="hub-stage"></span> · Dungeon: <span id="hub-floor"></span></div>
+    <button id="btn-menu">Menu</button>
+  </header>
+  <div class="hub-grid">
+    <div class="panel">
+      <h3>Pasukan Hero</h3>
+      <table id="roster"><thead><tr><th>Hero</th><th>Job / Kelas</th><th>Level</th><th>Power</th><th>Tugas</th><th></th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="side">
+      <div class="panel" id="p-wall"></div>
+      <div class="panel" id="p-exp"></div>
+      <div class="panel"><h3>Kotak Hadiah</h3><div id="boxes"></div>
+        <button id="btn-wall-up"></button></div>
+      <button id="btn-fight" class="gold big"></button>
+    </div>
+  </div>
+</section>
+
+<section id="battle" class="screen hidden">
+  <div class="bhead"><b id="b-title"></b><span id="b-mods"></span><span id="b-info"></span></div>
+  <div class="wallhp"><div id="wall-bar"></div><span id="wall-txt"></span></div>
+  <canvas id="field" width="960" height="540"></canvas>
+  <div class="skills">
+    <button id="sk-order">Perintah Agung</button>
+    <button id="sk-pit">Jebakan Lubang</button>
+    <button id="sk-cannon">Meriam</button>
+    <button id="sk-speed">Kecepatan 1x</button>
+  </div>
+  <div id="b-syn"></div>
+</section>
+
+<div id="modal" class="hidden"><div class="modal-card"><div class="modal-body"></div><div class="modal-buttons"></div></div></div>
+<div id="toast" class="hidden"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

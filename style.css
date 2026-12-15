@@ -1,0 +1,50 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #15171c; color: #e8e4da; }
+.hidden { display: none !important; }
+button { font: inherit; background: #2c313b; color: #eee; border: 1px solid #4a5160; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover:not(:disabled) { background: #3a4150; }
+button:disabled { opacity: .45; cursor: default; }
+button.gold { background: #b8860b; border-color: #e0b040; color: #fff; }
+button.danger { background: #8b2a2a; }
+button.big { font-size: 1.15rem; padding: 12px 28px; margin: 6px; }
+button.active { outline: 2px solid #ffd84f; }
+.sub { color: #9aa0aa; font-size: .82rem; }
+#title { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background: radial-gradient(circle at 50% 30%, #3a2f1c, #111 70%); }
+#title h1 { font-size: 3.2rem; margin: 0; letter-spacing: 2px; color: #ffd36b; text-shadow: 0 3px 0 #5a3a00; }
+.tag { font-size: 1.1rem; margin-bottom: 30px; }
+#story { min-height: 100vh; max-width: 720px; margin: 0 auto; padding: 60px 20px; }
+#story-text p { font-size: 1.15rem; line-height: 1.6; animation: fade .6s; }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); } }
+#hub header { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background: #1f232b; border-bottom: 1px solid #333; }
+.hub-grid { display: grid; grid-template-columns: 1fr 380px; gap: 12px; padding: 12px; }
+@media (max-width: 1000px) { .hub-grid { grid-template-columns: 1fr; } }
+.panel { background: #1f232b; border: 1px solid #333a45; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; overflow-x: auto; }
+.panel h3 { margin: 0 0 8px; font-size: 1rem; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #2c313b; vertical-align: middle; }
+.rar { display: inline-block; min-width: 30px; text-align: center; font-weight: bold; font-size: .75rem; border-radius: 4px; padding: 1px 4px; color: #111; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.xp { height: 4px; background: #333; border-radius: 2px; margin-top: 3px; width: 70px; } .xp div { height: 100%; background: #6fcf6a; border-radius: 2px; }
+.tog { padding: 3px 7px; font-size: .78rem; margin: 1px; } .tog.on { background: #3d6a9e; border-color: #7fb3ff; }
+.injured { color: #ff8080; font-size: .85rem; }
+.syn { font-size: .85rem; padding: 3px 0; } .syn b { color: #ffd36b; }
+#boxes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.box { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .8rem; width: 80px; }
+.box button { padding: 3px 6px; font-size: .72rem; width: 100%; }
+.boxicon { font-size: 1.6rem; border: 2px solid; border-radius: 8px; padding: 2px 10px; position: relative; }
+.boxicon span { position: absolute; bottom: -2px; right: 2px; font-size: .65rem; font-weight: bold; }
+#btn-fight { width: 100%; margin: 0; }
+#battle { max-width: 980px; margin: 0 auto; padding: 8px; }
+.bhead { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 4px 0; } #b-mods { color: #ff9a6b; } #b-info { margin-left: auto; }
+.wallhp { position: relative; height: 18px; background: #3a1d1d; border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
+#wall-bar { height: 100%; background: linear-gradient(#5fc35f, #3a8a3a); transition: width .1s; }
+#wall-txt { position: absolute; inset: 0; text-align: center; font-size: .78rem; line-height: 18px; }
+#field { width: 100%; border-radius: 6px; display: block; cursor: crosshair; }
+.skills { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.skills button { flex: 1; padding: 10px; }
+.chip { display: inline-block; background: #2c313b; border-radius: 12px; padding: 2px 10px; margin: 6px 6px 0 0; font-size: .8rem; color: #ffd36b; }
+#modal { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.modal-card { background: #232831; border: 1px solid #4a5160; border-radius: 10px; padding: 18px 22px; max-width: 560px; width: 92%; max-height: 90vh; overflow: auto; }
+.modal-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 12px; }
+#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #8b2a2a; padding: 8px 16px; border-radius: 6px; z-index: 20; }
