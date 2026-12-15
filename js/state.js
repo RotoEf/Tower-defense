@@ -32,6 +32,8 @@ function migrate(s) {
   s.towers ??= [];
   s.golems ??= 0;
   s.wallDamage ??= 0;
+  s.buildings.academy ??= 0;
+  s.spells ??= [];
   if (!s.tavern) rollTavern(s);
   for (const h of s.heroes) { h.equip ??= { weapon: null, armor: null, acc: null }; if (h.name === 'Suster Calla') h.name = 'Sister Calla'; h.heroId ??= HEROES.find(d => d.name === h.name)?.id || null; }
   return s;
