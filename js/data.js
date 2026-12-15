@@ -56,14 +56,18 @@ export function computeSynergies(heroes) {
 }
 
 export const ENEMIES = {
-  webRunner:   { name: 'Penyerbu Jaring',   hp: 30,  atk: 6,  speed: 52, physRes: 0,    magRes: 0,   r: 11, color: '#3b3b44', xp: 2 },
-  webBreaker:  { name: 'Pendobrak Jaring',  hp: 70,  atk: 16, speed: 34, physRes: 0.1,  magRes: 0,   r: 15, color: '#5a2a2a', xp: 4 },
-  hollowMail:  { name: 'Zirah Hampa',       hp: 90,  atk: 12, speed: 28, physRes: 0.7,  magRes: 0,   r: 15, color: '#7b8794', xp: 6 },
-  bogBat:      { name: 'Kelelawar Rawa',    hp: 22,  atk: 5,  speed: 80, physRes: 0,    magRes: 0.2, r: 9,  color: '#6b3fa0', xp: 3, flying: true },
-  // Elites / bosses
-  ashwebQueen: { name: 'Ratu Jaring Abu',   hp: 2400, atk: 45, speed: 18, physRes: 0.3, magRes: 0.3, r: 34, color: '#1b1b1b', xp: 120, boss: true },
-  hollowKing:  { name: 'Raja Zirah Hampa',  hp: 3200, atk: 55, speed: 16, physRes: 0.8, magRes: 0,   r: 34, color: '#9aa6b5', xp: 150, boss: true },
-  mireWyvern:  { name: 'Wyvern Rawa',       hp: 3000, atk: 50, speed: 30, physRes: 0.2, magRes: 0.3, r: 32, color: '#3e7a5c', xp: 160, boss: true, flying: true },
+  webRunner:   { name: 'Penyerbu Jaring',   hp: 30,  atk: 6,  speed: 52, physRes: 0,    magRes: 0,   r: 13, xp: 2, gold: 2 },
+  webBreaker:  { name: 'Pendobrak Jaring',  hp: 70,  atk: 16, speed: 34, physRes: 0.1,  magRes: 0,   r: 17, xp: 4, gold: 4, breaker: true },
+  hollowMail:  { name: 'Zirah Hampa',       hp: 90,  atk: 12, speed: 28, physRes: 0.7,  magRes: 0,   r: 18, xp: 6, gold: 6 },
+  bogBat:      { name: 'Kelelawar Rawa',    hp: 22,  atk: 5,  speed: 80, physRes: 0,    magRes: 0.2, r: 13, xp: 3, gold: 2, flying: true },
+  bogGhoul:    { name: 'Mayat Rawa',        hp: 60,  atk: 10, speed: 30, physRes: 0.2,  magRes: 0,   r: 16, xp: 4, gold: 3 },
+  shadowWolf:  { name: 'Serigala Bayangan', hp: 45,  atk: 12, speed: 95, physRes: 0,    magRes: 0.1, r: 16, xp: 5, gold: 4 },
+  mistWraith:  { name: 'Hantu Kabut',       hp: 50,  atk: 9,  speed: 45, physRes: 0.6,  magRes: 0,   r: 16, xp: 6, gold: 5, flying: true },
+  // Bosses
+  ashwebQueen: { name: 'Ratu Jaring Abu',   hp: 2400, atk: 45, speed: 18, physRes: 0.3, magRes: 0.3, r: 38, xp: 120, gold: 150, boss: true },
+  boneBishop:  { name: 'Uskup Tulang',      hp: 2600, atk: 50, speed: 16, physRes: 0.2, magRes: 0.5, r: 38, xp: 150, gold: 200, boss: true },
+  runeGolem:   { name: 'Golem Rune',        hp: 4200, atk: 60, speed: 12, physRes: 0.8, magRes: 0,   r: 42, xp: 170, gold: 250, boss: true },
+  mireWyvern:  { name: 'Wyvern Rawa',       hp: 3000, atk: 50, speed: 30, physRes: 0.2, magRes: 0.3, r: 40, xp: 160, gold: 250, boss: true, flying: true },
 };
 
 // Dark events and blessings of the goddess Solenne
@@ -92,28 +96,38 @@ export function stageDef(n) {
   const scale = Math.pow(1.16, n - 1);
   const spawns = [];
   const base = 14 + n * 3;
-  if (n === 1) spawns.push({ type: 'webRunner', count: base, every: 1.0 }, { type: 'webBreaker', count: 4, every: 5 });
-  else if (n === 2) spawns.push({ type: 'webRunner', count: base, every: 0.9 }, { type: 'hollowMail', count: 8, every: 3.5 });
-  else if (n === 3) spawns.push({ type: 'webRunner', count: base * 2, every: 0.45 }, { type: 'webBreaker', count: 8, every: 3 });
-  else if (n === 4) spawns.push({ type: 'webRunner', count: base, every: 0.9 }, { type: 'bogBat', count: 16, every: 1.6 });
+  const add = (type, count, every) => spawns.push({ type, count: Math.round(count), every });
+  if (n === 1) { add('webRunner', base, 1.0); add('webBreaker', 4, 5); }
+  else if (n === 2) { add('webRunner', base, 0.9); add('hollowMail', 8, 3.5); }
+  else if (n === 3) { add('webRunner', base * 2, 0.45); add('webBreaker', 8, 3); }
+  else if (n === 4) { add('webRunner', base, 0.9); add('bogBat', 16, 1.6); }
+  else if (n === 5) { add('webRunner', base, 0.8); add('webBreaker', 6, 3); }
+  else if (n === 6) { add('bogGhoul', base, 0.9); add('webRunner', base / 2, 1.2); }
+  else if (n === 7) { add('shadowWolf', base / 1.5, 1.0); add('bogGhoul', base / 2, 1.5); }
+  else if (n === 8) { add('mistWraith', base / 2, 1.4); add('hollowMail', base / 3, 2.5); add('webRunner', base / 2, 1); }
+  else if (n === 9) { add('shadowWolf', base / 2, 1.1); add('bogBat', base / 2, 1.1); add('webBreaker', base / 4, 2.5); }
   else {
-    const pool = ['webRunner', 'webBreaker', 'hollowMail', 'bogBat'];
-    for (const t of pool) spawns.push({ type: t, count: Math.round(base / (t === 'webRunner' ? 1 : 3)), every: t === 'webRunner' ? 0.8 : 2.6 });
+    const pool = ['webRunner', 'webBreaker', 'hollowMail', 'bogBat', 'bogGhoul', 'shadowWolf', 'mistWraith'];
+    for (const t of pool) add(t, base / (t === 'webRunner' ? 1.5 : 4), t === 'webRunner' ? 0.8 : 2.6);
   }
   let bossName = null;
   if (boss) {
-    const bosses = ['ashwebQueen', 'hollowKing', 'mireWyvern'];
+    const bosses = ['ashwebQueen', 'boneBishop', 'runeGolem', 'mireWyvern'];
     const b = bosses[(n / 5 - 1) % bosses.length];
     bossName = ENEMIES[b].name;
     spawns.push({ type: b, count: 1, delay: 12 });
   }
-  const names = { 1: 'Gelombang Pertama', 2: 'Zirah yang Berjalan', 3: 'Lautan Laba-laba', 4: 'Sayap di Atas Rawa', 5: 'Gelombang Pasang: Kembalinya Sang Ratu' };
+  const names = { 1: 'Gelombang Pertama', 2: 'Zirah yang Berjalan', 3: 'Lautan Laba-laba', 4: 'Sayap di Atas Rawa', 5: 'Gelombang Pasang: Kembalinya Sang Ratu',
+    6: 'Bangkitnya Mayat Rawa', 7: 'Lolongan di Kabut', 8: 'Hantu dan Baja', 9: 'Serbuan Kilat', 10: 'Gelombang Pasang: Uskup Tulang' };
+  const tips = { 2: 'Zirah Hampa kebal serangan fisik. Pakai Penyihir (sihir) atau Jebakan Lubang!',
+    3: 'Musuh sangat banyak. Pasang barikade kayu untuk menggiring mereka ke killzone!',
+    4: 'Kelelawar Rawa terbang: Ksatria tidak bisa memukulnya, jebakan dan barikade tidak berefek.',
+    7: 'Serigala Bayangan sangat cepat. Perlambat dengan Jebakan Lubang.',
+    8: 'Hantu Kabut terbang dan tahan serangan fisik. Butuh Penyihir.' };
   return {
     n, boss, scale, spawns, bossName,
     name: `Stage ${n} — ${names[n] || (boss ? 'Gelombang Pasang: ' + bossName : 'Pertahanan Thornegate')}`,
-    intro: boss ? `BOSS STAGE (Gelombang Pasang)! ${bossName} memimpin legiun.` :
-      n === 2 ? 'Zirah Hampa kebal serangan fisik. Pakai Penyihir (sihir) atau Jebakan Lubang!' :
-      n === 4 ? 'Kelelawar Rawa terbang: Ksatria tidak bisa memukulnya, Jebakan tidak berefek.' : 'Tahan semua gelombang.',
+    intro: boss ? `BOSS STAGE (Gelombang Pasang)! ${bossName} memimpin legiun.` : tips[n] || 'Tahan semua gelombang.',
   };
 }
 export const MAX_STAGE = 50;
