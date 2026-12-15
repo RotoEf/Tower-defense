@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protect the Empire — Galeri Hero</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e0b16; color: #e8e3f0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: #171124; border-bottom: 1px solid #2d2342; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .5px; }
+  header a { color: #b9a6ff; font-size: 13px; }
+  .filters { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+  .filters button { background: #241b36; color: #ddd; border: 1px solid #3a2d55; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-weight: 700; }
+  .filters button.on { background: #4b3780; color: #fff; }
+  main { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; height: calc(100vh - 49px); }
+  #list { overflow-y: auto; padding: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; align-content: start; border-right: 1px solid #2d2342; }
+  .card { background: #1a1428; border: 2px solid #333; border-radius: 8px; padding: 4px; cursor: pointer; text-align: center; position: relative; }
+  .card.sel { outline: 2px solid #fff; }
+  .card img { width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated; background: radial-gradient(#2a2140, #15101f); border-radius: 5px; }
+  .card .nm { font-size: 11px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .rr { position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; color: #111; }
+  #detail { overflow-y: auto; padding: 14px 18px; }
+  .top { display: grid; grid-template-columns: 200px 1fr; gap: 16px; }
+  .portrait { width: 200px; height: 200px; object-fit: contain; image-rendering: pixelated; background: radial-gradient(#2e2446, #120e1b); border-radius: 10px; border: 2px solid #444; }
+  .meta h2 { margin: 2px 0; font-size: 24px; }
+  .meta .ttl { color: #b9a6ff; font-style: italic; margin-bottom: 6px; }
+  .tags span { display: inline-block; background: #241b36; border: 1px solid #3a2d55; border-radius: 5px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 12px; }
+  .bio { font-size: 14px; line-height: 1.45; color: #cfc6df; margin-top: 8px; }
+  .stage-wrap { margin-top: 14px; background: #120e1b; border: 1px solid #2d2342; border-radius: 10px; padding: 10px; }
+  canvas { width: 100%; max-width: 900px; aspect-ratio: 900 / 300; display: block; border-radius: 6px; background: #0b0a10; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .controls button { background: #2b2140; color: #fff; border: 1px solid #4b3780; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+  .controls button.on { background: #6b4fc0; }
+  .controls button.ult { background: #7a2b3a; border-color: #c0405a; }
+  .controls .lbl { font-size: 12px; color: #9d93b3; margin-left: 6px; }
+  .skills { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .sk { background: #1a1428; border: 1px solid #2d2342; border-radius: 8px; padding: 10px; }
+  .sk h4 { margin: 0 0 4px; font-size: 14px; }
+  .sk p { margin: 0; font-size: 13px; color: #cfc6df; line-height: 1.4; }
+  .path { margin-top: 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .step { background: #1a1428; border: 1px solid #2d2342; border-radius: 8px; padding: 9px; opacity: .45; cursor: pointer; }
+  .step.on { opacity: 1; border-color: #6b4fc0; }
+  .step .lv { font-size: 11px; color: #9d93b3; }
+  .step .cls { font-weight: 700; font-size: 14px; margin: 2px 0; }
+  .step .nm { font-size: 13px; color: #ffd76a; }
+  .step p { margin: 3px 0 0; font-size: 12px; color: #cfc6df; line-height: 1.35; }
+  .step .tag { font-size: 10px; color: #ff8aa0; }
+  @media (max-width: 800px) {
+    main { grid-template-columns: 1fr; height: auto; }
+    #list { grid-template-columns: repeat(5, 1fr); max-height: 260px; border-right: 0; border-bottom: 1px solid #2d2342; }
+    .top { grid-template-columns: 120px 1fr; } .portrait { width: 120px; height: 120px; }
+    .skills, .path { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Galeri Hero</h1>
+  <a href="index.html">← kembali ke game</a>
+  <div class="filters" id="filters"></div>
+</header>
+<main>
+  <div id="list"></div>
+  <div id="detail"></div>
+</main>
+<script type="module" src="js/gallery.js"></script>
+</body>
+</html>
