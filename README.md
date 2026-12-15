@@ -10,16 +10,16 @@ python3 -m http.server 8000
 Lalu buka http://localhost:8000. (Harus lewat server karena memakai ES modules.)
 Bisa juga di-hosting gratis lewat GitHub Pages (Settings → Pages → branch `main`, folder root).
 
-## Isi prototipe v0.1
-- Prolog + **Stage 0** (tutorial): bertahan 40 detik melawan Ratu Jaring Abu lalu mundur.
-- **Stage 1–50**, setiap kelipatan 5 = Boss Stage (Gelombang Pasang). Konten khusus di stage 1–5, sisanya generator.
-- **Pembagian pasukan**: Tembok (maks 6) vs Ekspedisi dungeon (maks 5) vs Cadangan. Ekspedisi berjalan di malam hari setelah tiap stage; gagal = hero terluka 1 stage.
-- **Komandan** dengan trait Panji Perang, Panji Perisai, Suara Lantang, Kehadiran Teguh, Perintah Agung.
-- **Sinergi party**: Perisai Kembar (2 Ksatria), Tembok Besi (4), Benteng Hidup (5), Sumpah Garda, Hujan Anak Panah, Lingkar Arkana.
-- **Rarity** N/R/SR/SSR/EX, pilih job di Lv5, naik kelas di Lv20/35/50.
-- **Dark Events** (Sarang Bertelur, Serbuan Malam, Lolongan Teror) + **Berkah Solenne** (Front Sempit, Mata Burung Hantu, Restu Solenne).
-- **Kotak hadiah**: 10 N → 1 R, 10 R → 1 SR, 5 SR → 1 SSR.
-- Skill aktif di pertempuran: Perintah Agung, Jebakan Lubang, Meriam. Progres tersimpan otomatis (localStorage).
+## Isi prototipe v0.2
+- Prolog + **Stage 0** (tutorial), **Stage 1–50** dengan Boss Stage tiap kelipatan 5. Konten khusus stage 1–10.
+- **Medan bergambar** + 12 sprite monster (Ratu Jaring Abu, Uskup Tulang, Golem Rune, Wyvern Rawa, Duchess Selvira, dll.).
+- **Fase Persiapan** sebelum gelombang: pasang **barikade kayu** (monster memutar → killzone; Pendobrak & Boss menghancurkannya), **menara mini**, **golem**, jebakan.
+- **Ekonomi**: monster & ekspedisi menjatuhkan **Batu Sihir** → dijual di **Balai Dagang** jadi gold.
+- **Kota Thornegate** (bangun & upgrade gedung): Tavern (satu-satunya tempat rekrut N–SSR), Balai Dagang, Bengkel Benteng (bangun ulang & upgrade tembok/meriam/jebakan/barikade), Toko Equipment (Dasar & Menengah), Blacksmith (enchance & tempa), Gereja (sembuhkan hero terluka), Arena Latihan (XP untuk hero cadangan), **Penjual Keliling** acak mulai stage 3.
+- **Equipment** 3 slot per hero, **Kitab Trait**, kotak hadiah (menara mini, golem, item unik, kitab trait, bahan; tidak ada hero).
+- Pembagian pasukan Tembok / Ekspedisi / Cadangan, Komandan + sinergi party, rarity N–EX, job Lv5, naik kelas Lv20/35/50, Dark Events + Berkah Solenne, gabung kotak.
+
+Gambar gedung/medan/ikon dibuat dengan nano banana; sprite monster dari desain Edward (`assets/monsters`).
 
 Debug: tambahkan `?speed=10` di URL untuk mempercepat pertempuran.
 
@@ -27,5 +27,6 @@ Debug: tambahkan `?speed=10` di URL untuk mempercepat pertempuran.
 - `index.html`, `style.css`
 - `js/data.js` — semua data game (job, musuh, stage, sinergi, cerita)
 - `js/state.js` — hero, level, save/load, kotak hadiah
+- `js/economy.js` — gold, Batu Sihir, gedung kota, equipment, tavern, benteng
 - `js/battle.js` — pertempuran di canvas
 - `js/main.js` — layar dan alur game
