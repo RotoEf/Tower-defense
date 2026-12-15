@@ -56,7 +56,7 @@ const SKILLS = {
   knight:    { name: 'Provoke Strike', mp: 10, desc: 'Heavy hit + taunts enemies for 2 turns' },
   archer:    { name: 'Arrow Volley', mp: 12, desc: 'Hits every enemy' },
   mage:      { name: 'Elemental Storm', mp: 15, desc: 'Strong magic hit on every enemy' },
-  healer:    { name: 'Prayer of Light', mp: 14, desc: 'Heals the whole party' },
+  healer:    { name: 'Prayer of Light', mp: 20, desc: 'Heals the whole party' },
   commander: { name: 'Rally Banner', mp: 12, desc: 'Party +30% attack for 3 turns' },
   recruit:   { name: 'Power Strike', mp: 8, desc: 'A strong single hit' },
 };
@@ -270,7 +270,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
   });
 
   // ----- state -----
-  const m = Math.pow(1.28, floor.f - 1);
+  const m = Math.pow(1.32, floor.f - 1);
   let speed = Number(new URLSearchParams(location.search).get('speed')) || 1; if (speed > 3) speed = 3;
   let auto = false, ended = false, time = 0, last = performance.now(), slow = 1;
   let gold = 0, stones = { small: 0, large: 0 }, kills = 0, roomIdx = -1;
@@ -445,8 +445,8 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
   function makeEnemyUnit(type, guardian, name) {
     const d = type === 'selvira' ? SELVIRA : ENEMIES[type];
     const big = !!guardian;
-    const hp = big ? (boss ? 520 : 300) * m : d.hp * 1.4 * m;
-    const atk = big ? (boss ? 22 : 17) * m : (6 + d.atk * 0.6) * m;
+    const hp = (big ? (boss ? 520 : 300) * m : d.hp * 1.4 * m) * 1.3;
+    const atk = (big ? (boss ? 22 : 17) * m : (6 + d.atk * 0.6) * m) * 1.9;
     let height = Math.min(1.5, d.r * 0.1); if (big) height = d.boss ? Math.min(3.4, d.r * 0.12) : Math.min(2.8, d.r * 0.2);
     const u = { kind: 'enemy', type, d, name: name || d.name, alive: true, max: Math.round(hp), atk, height, guardian: big,
       spd: 6 + (d.speed || 20) / 12 + rnd(0, 1.5), physRes: (d.physRes || 0) * 0.65, magRes: (d.magRes || 0) * 0.65, flying: !!d.flying,
@@ -582,7 +582,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       }
       case 'healer': {
         domeFx(V(heroes[0].obj.position.x - 0.5, 0, 0), 4, u.color);
-        living().forEach(x => { healFx(x.pos(), u.color); healHero(x, u.atk * 4 + x.max * 0.12); });
+        living().forEach(x => { healFx(x.pos(), u.color); healHero(x, u.atk * 2.5 + x.max * 0.07); });
         await wait(0.6); break;
       }
       case 'commander': {
@@ -847,7 +847,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       phase = 'explore';
       await walkTo(cx - 4);
       // regenerate a little while walking
-      living().forEach(u => { u.hp = Math.min(u.max, u.hp + u.max * 0.12); u.mp = Math.min(u.mpMax, u.mp + 8); }); renderParty();
+      living().forEach(u => { u.hp = Math.min(u.max, u.hp + u.max * 0.08); u.mp = Math.min(u.mpMax, u.mp + 6); }); renderParty();
       if (rm.type === 'battle' || rm.type === 'guardian') {
         rm.circle.material.opacity = 0.5; rm.circle.material.color.set(rm.type === 'guardian' ? '#ff3b5c' : theme.accent);
         const list = spawnGroup(cx, rm);
@@ -891,6 +891,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     say(banner, 3);
     if (result === 'clear') { flashA = 0.5; flashC = '#ffe14f'; living().forEach(u => pillarFx(u.pos(), 0.6, '#ffe14f')); }
     setCmd('');
+    if (location.search.includes('debug')) console.log('DUNGEON', result, 'room', roomIdx, heroes.map(u => `${u.name}:${Math.round(u.hp)}/${u.max}`).join(' '));
     later(2.2, () => { ended = true; cleanup(); onEnd({ result, gold, stones, kills }); });
   }
   function cleanup() {
