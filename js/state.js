@@ -1,4 +1,5 @@
 import { BOX_LOOT, makeItem, itemStats, ITEMS, rollTavern, BUILDINGS, TRAITS, GADGETS } from './economy.js';
+import { HEROES } from './heroes.js';
 import { JOBS, RARITY_MULT, TIER_MULT, STARTING_HEROES, NAME_POOL, JOB_PICK_LEVEL, CLASS_UP_LEVELS } from './data.js';
 
 const SAVE_KEY = 'protect-the-empire-save-v1';
@@ -6,7 +7,7 @@ let nextId = 1;
 
 export function makeHero(o) {
   return {
-    id: nextId++, name: o.name, rarity: o.rarity, job: o.job || 'recruit', tier: 0, level: o.level || 1, xp: 0,
+    id: nextId++, heroId: o.heroId || null, name: o.name, rarity: o.rarity, job: o.job || 'recruit', tier: 0, level: o.level || 1, xp: 0,
     traits: o.traits || [], assign: 'wall', injured: 0, equip: { weapon: null, armor: null, acc: null },
   };
 }
@@ -32,7 +33,7 @@ function migrate(s) {
   s.golems ??= 0;
   s.wallDamage ??= 0;
   if (!s.tavern) rollTavern(s);
-  for (const h of s.heroes) h.equip ??= { weapon: null, armor: null, acc: null };
+  for (const h of s.heroes) { h.equip ??= { weapon: null, armor: null, acc: null }; if (h.name === 'Suster Calla') h.name = 'Sister Calla'; h.heroId ??= HEROES.find(d => d.name === h.name)?.id || null; }
   return s;
 }
 
@@ -106,17 +107,17 @@ export function openBox(state, r) {
   const ore = { N: 1, R: 3, SR: 6, SSR: 10 }[r] + Math.floor(Math.random() * 2);
   const crystal = { N: Math.random() < 0.25 ? 1 : 0, R: 1, SR: 2, SSR: 4 }[r];
   state.stones.small += small; state.materials.ore += ore; state.materials.crystal += crystal;
-  out.push(`${small} Batu Sihir Kecil`, `${ore} Bijih Besi`); if (crystal) out.push(`${crystal} Kristal Rune`);
+  out.push(`${small} Small Magic Stones`, `${ore} Iron Ore`); if (crystal) out.push(`${crystal} Rune Crystal`);
   const roll = Math.random();
   const odds = { N: [0, 0.05, 0.1, 0.35], R: [0.05, 0.2, 0.35, 0.75], SR: [0.2, 0.45, 0.65, 1], SSR: [0.45, 0.7, 0.85, 1] }[r];
   // odds = cumulative thresholds for [mini tower, golem, trait scroll, equipment]
   if (roll < odds[0]) { const g = pick(['archerTower', 'mageTower']); state.towers.push(g); out.push(`🗼 ${GADGETS[g].name}!`); }
-  else if (roll < odds[1]) { const n = r === 'SSR' ? 2 : 1; state.golems += n; out.push(`🗿 ${n} Golem Penjaga`); }
-  else if (roll < odds[2]) { const t = pick(Object.keys(TRAITS)); state.scrolls.push(t); out.push(`📜 Kitab Trait: ${TRAITS[t].name}`); }
+  else if (roll < odds[1]) { const n = r === 'SSR' ? 2 : 1; state.golems += n; out.push(`🗿 ${n} Guardian Golem`); }
+  else if (roll < odds[2]) { const t = pick(Object.keys(TRAITS)); state.scrolls.push(t); out.push(`📜 Trait Scroll: ${TRAITS[t].name}`); }
   else if (roll < odds[3]) {
     const pool = r === 'N' ? ['ironSword', 'shortBow', 'oakStaff', 'leatherVest', 'copperRing'] : BOX_LOOT[r];
     const it = makeItem(pick(pool)); state.inventory.push(it); out.push(`⚔ ${ITEMS[it.id].name}`);
   }
-  if (r === 'SSR' || r === 'SR') { const large = r === 'SSR' ? 3 : 1; state.stones.large += large; out.push(`${large} Batu Sihir Besar`); }
+  if (r === 'SSR' || r === 'SR') { const large = r === 'SSR' ? 3 : 1; state.stones.large += large; out.push(`${large} Large Magic Stones`); }
   return out.join(', ');
 }

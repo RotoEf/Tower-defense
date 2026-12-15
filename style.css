@@ -107,7 +107,9 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
 .wallhp { position: relative; height: 18px; background: #3a1d1d; border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
 #wall-bar { height: 100%; background: linear-gradient(#5fc35f, #3a8a3a); transition: width .1s; }
 #wall-txt { position: absolute; inset: 0; text-align: center; font-size: .78rem; line-height: 18px; }
-#field { width: 100%; border-radius: 6px; display: block; cursor: crosshair; border: 1px solid #ffffff22; }
+#stage3d { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; border: 1px solid #ffffff22; background: #9cc3e6; }
+#field, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#overlay { cursor: crosshair; touch-action: manipulation; }
 .skills { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .skills button { flex: 1; padding: 4px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 84px; font-size: .78rem; }
 .skills button img { height: 38px; image-rendering: pixelated; }
@@ -124,3 +126,36 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
 
 /* short (landscape phone) screens: compact modal text so buttons stay in reach */
 @media (max-height: 500px) { .modal-card { padding: 10px 16px 0; font-size: .92rem; } .modal-card h2, .modal-card h3 { margin: 4px 0; } .modal-card p { margin: 6px 0; } .panel-header { height: 70px; } .hubhead { position: static; } }
+.avatar.sprite { background: radial-gradient(#3a3350, #1a1622); overflow: hidden; }
+.avatar.sprite img { width: 125%; height: 125%; object-fit: contain; object-position: 50% 15%; }
+.portrait { height: 110px; object-fit: contain; align-self: center; }
+#bench { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; align-items: center; font-size: .8rem; }
+#bench .blabel { opacity: .8; margin-right: 4px; }
+#bench .bh { display: flex; align-items: center; gap: 6px; padding: 2px 10px 2px 2px; text-align: left; }
+#bench .bh img, #bench .bh i { height: 36px; width: 36px; object-fit: contain; border-radius: 6px; background: #2c2838; font-style: normal; display: grid; place-items: center; color: #111; font-weight: bold; }
+#bench .bh small { display: block; opacity: .7; font-size: .7rem; }
+#bench .bh.sel { outline: 2px solid #7fe6ff; }
+#bench .bh.down { opacity: .4; }
+
+/* Landscape phones: 3D view fits the screen height, skills become a column on the right */
+@media (max-height: 500px) and (orientation: landscape) {
+  #battle { max-width: none; padding: 4px 6px; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "head skills" "wall skills" "stage skills" "bench skills"; column-gap: 6px; align-content: start; }
+  .bhead { grid-area: head; padding: 0; font-size: .75rem; gap: 8px; }
+  .wallhp { grid-area: wall; height: 14px; margin-bottom: 3px; font-size: .7rem; }
+  #stage3d { grid-area: stage; width: min(100%, calc((100dvh - 92px) * 16 / 9)); justify-self: center; }
+  #bench { grid-area: bench; margin-top: 3px; font-size: .7rem; }
+  #bench .bh img, #bench .bh i { height: 26px; width: 26px; }
+  #bench .blabel { display: none; }
+  .skills { grid-area: skills; flex-direction: column; flex-wrap: nowrap; margin-top: 0; gap: 3px; width: 86px; max-height: calc(100dvh - 8px); overflow-y: auto; }
+  .skills button { flex: 0 0 auto; min-width: 0; flex-direction: row; padding: 2px 4px; font-size: .62rem; gap: 3px; text-align: left; }
+  .skills button img { height: 22px; }
+  .skills .start { min-width: 0; font-size: .72rem; padding: 6px 4px; }
+  .skills .speed { flex: 0 0 auto; font-size: .8rem; }
+  #b-syn { display: none; }
+}
+/* Portrait phones: smaller skill buttons */
+@media (max-width: 600px) and (orientation: portrait) {
+  .skills button { min-width: 64px; font-size: .66rem; }
+  .skills button img { height: 28px; }
+  .skills .start { min-width: 100%; }
+}
