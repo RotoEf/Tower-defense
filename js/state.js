@@ -1,4 +1,5 @@
 import { BOX_LOOT, makeItem, itemStats, ITEMS, rollTavern, BUILDINGS, TRAITS, GADGETS } from './economy.js';
+import { HEROES } from './heroes.js';
 import { JOBS, RARITY_MULT, TIER_MULT, STARTING_HEROES, NAME_POOL, JOB_PICK_LEVEL, CLASS_UP_LEVELS } from './data.js';
 
 const SAVE_KEY = 'protect-the-empire-save-v1';
@@ -6,7 +7,7 @@ let nextId = 1;
 
 export function makeHero(o) {
   return {
-    id: nextId++, name: o.name, rarity: o.rarity, job: o.job || 'recruit', tier: 0, level: o.level || 1, xp: 0,
+    id: nextId++, heroId: o.heroId || null, name: o.name, rarity: o.rarity, job: o.job || 'recruit', tier: 0, level: o.level || 1, xp: 0,
     traits: o.traits || [], assign: 'wall', injured: 0, equip: { weapon: null, armor: null, acc: null },
   };
 }
@@ -32,7 +33,7 @@ function migrate(s) {
   s.golems ??= 0;
   s.wallDamage ??= 0;
   if (!s.tavern) rollTavern(s);
-  for (const h of s.heroes) h.equip ??= { weapon: null, armor: null, acc: null };
+  for (const h of s.heroes) { h.equip ??= { weapon: null, armor: null, acc: null }; h.heroId ??= HEROES.find(d => d.name === h.name)?.id || null; }
   return s;
 }
 

@@ -160,7 +160,8 @@ function openBuilding(key) {
         const price = tavernPrice(state, cand.rarity);
         g.append(h('div.card', { style: `border-color:${RARITY_COLOR[cand.rarity]}` },
           h('div', {}, h('span.rar', { style: `background:${RARITY_COLOR[cand.rarity]}` }, cand.rarity), ' ', h('b', {}, cand.name)),
-          h('div.sub', {}, `${JOBS[cand.job].name} · Lv ${cand.level}`),
+          cand.heroId ? h('img.portrait', { src: `assets/heroes/${cand.heroId}.png` }) : null,
+          h('div.sub', {}, `${JOBS[cand.job].name} · Lv ${cand.level}`), cand.title ? h('div.sub', {}, cand.title) : null,
           cand.sold ? h('div.sub', {}, '✔ Sudah bergabung') :
             h('button.gold', { onclick: () => { if (spend(price)) { cand.sold = true; const nh = makeHero(cand); nh.assign = 'reserve'; state.heroes.push(nh); toast(`${cand.name} bergabung!`, true); refresh(); } } }, `Rekrut · ${price} gold`)));
       }
@@ -287,11 +288,15 @@ function expPower(list) {
   const bonus = syn.reduce((a, s) => a + (s.atk || 0) + (s.def || 0) + (s.physDef || 0) * 0.5 + (s.rate || 0), 0);
   return Math.round(list.reduce((a, x) => a + heroPower(x), 0) * (1 + bonus));
 }
+function avatar(x, big) {
+  return x.heroId ? h('div.avatar.sprite' + (big ? '.big' : ''), { style: `--rc:${RARITY_COLOR[x.rarity]}` }, h('img', { src: `assets/heroes/${x.heroId}.png` }))
+    : h('div.avatar' + (big ? '.big' : ''), { style: `background:${JOBS[x.job].color};--rc:${RARITY_COLOR[x.rarity]}` }, x.name[0]);
+}
 function heroCard(x) {
   const alert = needsJob(x) || canClassUp(x);
   const card = h('div.hcard', { style: `--rc:${RARITY_COLOR[x.rarity]}` },
     h('div.hhead', { onclick: () => openHero(x) },
-      h('div.avatar', { style: `background:${JOBS[x.job].color}` }, x.name[0]),
+      avatar(x),
       h('div', {}, h('div', {}, h('span.rar', { style: `background:${RARITY_COLOR[x.rarity]}` }, x.rarity), ' ', h('b', {}, x.name), alert ? h('span.dotalert', {}, '!') : null),
         h('div.sub', {}, `${jobTitle(x)} · Lv ${x.level} · Power ${heroPower(x)}`),
         h('div.xp', {}, h('div', { style: `width:${x.xp / xpToNext(x) * 100}%` })))),
@@ -313,7 +318,7 @@ function openHero(x) {
   const panelRender = c => {
     const s = heroStats(x);
     c.append(h('div.hero-top', {},
-      h('div.avatar.big', { style: `background:${JOBS[x.job].color}` }, x.name[0]),
+      avatar(x, true),
       h('div', {}, h('h3', {}, h('span.rar', { style: `background:${RARITY_COLOR[x.rarity]}` }, x.rarity), ' ', x.name),
         h('div', {}, `${jobTitle(x)} · Lv ${x.level} (${x.xp}/${xpToNext(x)} XP)`),
         h('div.sub', {}, `ATK ${s.atk.toFixed(0)} · DEF ${s.def.toFixed(0)} · Kec ${s.rate.toFixed(2)}/dtk · Jangkauan ${s.range.toFixed(0)}${s.heal ? ` · Heal ${s.heal.toFixed(1)}/dtk` : ''}`),

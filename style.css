@@ -124,3 +124,11 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
 
 /* short (landscape phone) screens: compact modal text so buttons stay in reach */
 @media (max-height: 500px) { .modal-card { padding: 10px 16px 0; font-size: .92rem; } .modal-card h2, .modal-card h3 { margin: 4px 0; } .modal-card p { margin: 6px 0; } .panel-header { height: 70px; } .hubhead { position: static; } }
+.avatar.sprite { background: radial-gradient(#3a3350, #1a1622); overflow: hidden; }
+.avatar.sprite img { width: 125%; height: 125%; object-fit: contain; object-position: 50% 15%; }
+.portrait { height: 110px; object-fit: contain; align-self: center; }
+#bench { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; align-items: center; font-size: .8rem; }
+#bench .bh { display: flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; }
+#bench .bh img { height: 34px; }
+#bench .bh.sel { outline: 2px solid #7fe6ff; }
+#bench .bh.down { opacity: .4; }
