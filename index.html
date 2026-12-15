@@ -8,37 +8,36 @@
 </head>
 <body>
 <section id="title" class="screen">
-  <h1>Protect the Empire</h1>
-  <p class="tag">Pertahankan Thornegate. Taklukkan dungeon di bawah Danau Kelam.</p>
-  <button id="btn-new" class="gold big">Mulai Baru</button>
-  <button id="btn-continue" class="big">Lanjutkan</button>
-  <p class="sub">Prototipe v0.1 · tutorial + stage 1–50 (konten awal fokus di stage 1–5)</p>
+  <div class="title-inner">
+    <h1>Protect the Empire</h1>
+    <p class="tag">Pertahankan Thornegate. Taklukkan dungeon di bawah Danau Kelam.</p>
+    <button id="btn-new" class="gold big">Mulai Baru</button>
+    <button id="btn-continue" class="big">Lanjutkan</button>
+    <p class="sub">Prototipe v0.2</p>
+  </div>
 </section>
 
 <section id="story" class="screen hidden">
-  <h2 id="story-title"></h2>
-  <div id="story-text"></div>
-  <button id="story-next" class="gold">Lanjut ▸</button>
+  <div class="story-inner">
+    <h2 id="story-title"></h2>
+    <div id="story-text"></div>
+    <button id="story-next" class="gold">Lanjut ▸</button>
+  </div>
 </section>
 
 <section id="hub" class="screen hidden">
-  <header>
-    <div><b>Markas Thornegate</b> · <span id="hub-stage"></span> · Dungeon: <span id="hub-floor"></span></div>
+  <header class="hubhead">
+    <div class="crest">🏰 <b>Markas Thornegate</b><span class="sub"> · <span id="hub-stage"></span> · Dungeon: <span id="hub-floor"></span></span></div>
+    <div id="res"></div>
     <button id="btn-menu">Menu</button>
   </header>
-  <div class="hub-grid">
-    <div class="panel">
-      <h3>Pasukan Hero</h3>
-      <table id="roster"><thead><tr><th>Hero</th><th>Job / Kelas</th><th>Level</th><th>Power</th><th>Tugas</th><th></th></tr></thead><tbody></tbody></table>
-    </div>
-    <div class="side">
-      <div class="panel" id="p-wall"></div>
-      <div class="panel" id="p-exp"></div>
-      <div class="panel"><h3>Kotak Hadiah</h3><div id="boxes"></div>
-        <button id="btn-wall-up"></button></div>
-      <button id="btn-fight" class="gold big"></button>
-    </div>
-  </div>
+  <nav id="tabs">
+    <button data-tab="town">🏘 Kota</button>
+    <button data-tab="army">⚔ Pasukan <span id="tab-army-badge" class="badge"></span></button>
+    <button data-tab="storage">🎒 Gudang</button>
+  </nav>
+  <main id="hub-body"></main>
+  <footer class="hubfoot"><button id="btn-fight" class="gold big"></button></footer>
 </section>
 
 <section id="battle" class="screen hidden">
@@ -46,14 +45,22 @@
   <div class="wallhp"><div id="wall-bar"></div><span id="wall-txt"></span></div>
   <canvas id="field" width="960" height="540"></canvas>
   <div class="skills">
-    <button id="sk-order">Perintah Agung</button>
-    <button id="sk-pit">Jebakan Lubang</button>
-    <button id="sk-cannon">Meriam</button>
-    <button id="sk-speed">Kecepatan 1x</button>
+    <button id="sk-start" class="gold start">⚔ Mulai Gelombang</button>
+    <button id="sk-barricade"><img src="assets/art/barricade.png"><span>Barikade</span></button>
+    <button id="sk-tower"><img src="assets/art/tower_archer.png"><span>Menara</span></button>
+    <button id="sk-golem"><img src="assets/art/golem.png"><span>Golem</span></button>
+    <button id="sk-pit"><img src="assets/art/icon_pit.png"><span>Jebakan</span></button>
+    <button id="sk-cannon"><img src="assets/art/icon_cannon.png"><span>Meriam</span></button>
+    <button id="sk-order"><img src="assets/art/icon_order.png"><span>Perintah Agung</span></button>
+    <button id="sk-speed" class="speed">1x</button>
   </div>
   <div id="b-syn"></div>
 </section>
 
+<div id="panel" class="hidden"><div class="panel-card">
+  <div class="panel-header"><img class="panel-img"><h2 class="panel-title"></h2><button class="panel-close">✕</button></div>
+  <div class="panel-content"></div>
+</div></div>
 <div id="modal" class="hidden"><div class="modal-card"><div class="modal-body"></div><div class="modal-buttons"></div></div></div>
 <div id="toast" class="hidden"></div>
 <script type="module" src="js/main.js"></script>
