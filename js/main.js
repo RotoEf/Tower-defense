@@ -5,6 +5,7 @@ import { newGame, save, load, clearSave, heroStats, heroPower, jobTitle, addXp, 
 import { ITEMS, SLOTS, SHOP_STOCK, RECIPES, makeItem, itemLabel, enhanceCost, maxPlus, STONES, stonePrice, GADGETS, TRAITS,
          MAX_SCROLL_TRAITS, BUILDINGS, arenaXp, tavernPrice, TAVERN_REFRESH, rollTavern, healCost, rollMerchant, FORT, repairCost } from './economy.js';
 import { runBattle, preloadArt } from './battle.js';
+import { runDungeon } from './dungeon.js';
 
 const $ = s => document.querySelector(s);
 const WALL_MAX = 6, EXP_MAX = 5;
@@ -472,37 +473,58 @@ async function afterBattle(sd, wall, res) {
   // Training arena: reserve heroes gain XP
   const trainees = party('reserve');
   if (state.buildings.arena && trainees.length) { const xp = arenaXp(state.buildings.arena, sd.n); trainees.forEach(x => addXp(x, xp)); lines.push(`🏟 ${trainees.length} heroes trained at the Arena: +${xp} XP.`); }
-  lines.push('<hr>', ...expedition());
   rollTavern(state); rollMerchant(state);
   if (state.merchant) lines.push('<hr>🛒 A <b>Traveling Merchant</b> has come to town with exclusive equipment!');
-  await modal(lines.map(l => l.startsWith('<') ? l : `<p>${l}</p>`).join(''), [['Back to HQ']]);
+  await modal(lines.map(l => l.startsWith('<') ? l : `<p>${l}</p>`).join(''), [['Continue']]);
+  await nightExpedition();
   if (state.floor > DUNGEON_FLOORS && !state.cleared) { state.cleared = true; await story(STORY.ending, 'The End'); }
   if (state.stage > MAX_STAGE) await modal('<h3>All 50 stages cleared!</h3>', [['OK']]);
   hub();
 }
 
-function expedition() {
-  const e = party('exp');
-  if (state.floor > DUNGEON_FLOORS) return ['A quiet night. The dungeon is already conquered.'];
-  if (!e.length) return ['🌙 No dungeon expedition tonight.'];
-  const fd = floorDef(state.floor), pp = expPower(e);
-  const chance = Math.max(0.05, Math.min(0.95, 0.5 + (pp - fd.power) / fd.power));
-  const out = [`🌙 <b>Night expedition: ${fd.name}</b> — party power ${pp} vs ${fd.power} (chance ${Math.round(chance * 100)}%).`];
-  if (Math.random() < chance) {
-    state.floor++;
-    const xp = 30 + fd.f * 15; e.forEach(x => addXp(x, xp));
-    const small = 15 + fd.f * 8, large = 1 + Math.floor(fd.f / 2);
-    state.stones.small += small; state.stones.large += large;
-    state.boxes.R += 1; if (fd.f % 3 === 0) state.boxes.SR += 1;
-    out.push(`Floor cleared! Party +${xp} XP, 💎 ${small} Small + ${large} Large Magic Stones, 1 R box${fd.f % 3 === 0 ? ' + 1 SR box' : ''}.`);
-    if (fd.boss) out.push('<b>Duchess Selvira defeated!</b>');
-  } else {
-    const small = 5 + fd.f * 2; state.stones.small += small;
-    e.forEach(x => { x.injured = 2; addXp(x, 10); });
-    out.push(`The expedition failed. The party retreats with ${small} Small Magic Stones, but is injured: out for 2 stages (can be healed at the Church).`);
+// Night expedition: the party explores one dungeon floor as a JRPG (js/dungeon.js)
+async function nightExpedition(test) {
+  const e = party('exp').slice(0, EXP_MAX);
+  if (state.floor > DUNGEON_FLOORS || !e.length) return;
+  const fd = floorDef(state.floor);
+  if (!test) {
+    const go = await modal(`<h3>🌙 Night falls</h3><p>The expedition party (${e.map(x => esc(x.name)).join(', ')}) can descend into <b>${fd.name}</b>${fd.boss ? ' — Duchess Selvira waits on her throne!' : ''}.</p>
+      <p class="sub">Party power ${expPower(e)} · recommended ${fd.power}. Fight turn-based battles room by room, open chests, and defeat the floor guardian. You can retreat after any room.</p>`,
+      [['🗝 Enter the dungeon', 'go', 'gold'], ['Rest tonight', 'skip']]);
+    if (go !== 'go') return;
   }
-  return out;
+  show('dungeon');
+  const res = await new Promise(r => runDungeon({ container: $('#dstage'), ui: $('#dungeon'), party: e, floor: fd, onEnd: r }));
+  const f = fd.f, out = [];
+  state.gold += res.gold;
+  if (res.result === 'clear') {
+    state.floor++;
+    const xp = 30 + f * 15; e.forEach(x => addXp(x, xp));
+    const small = res.stones.small + 10 + f * 5, large = res.stones.large + 1;
+    state.stones.small += small; state.stones.large += large;
+    state.boxes.R += 1; if (f % 3 === 0) state.boxes.SR += 1;
+    out.push(`<h3>🗝 ${fd.name} cleared!</h3>`, `Party +${xp} XP. 💎 ${small} Small + ${large} Large Magic Stones, 💰 ${res.gold} gold, 1 R box${f % 3 === 0 ? ' + 1 SR box' : ''}.`);
+    if (fd.boss) out.push('<b>Duchess Selvira is defeated!</b>');
+  } else if (res.result === 'retreat') {
+    const xp = 10 + f * 5; e.forEach(x => addXp(x, xp));
+    state.stones.small += res.stones.small; state.stones.large += res.stones.large;
+    out.push('<h3>↩ The party retreats safely</h3>', `Party +${xp} XP. Loot kept: 💎 ${res.stones.small} Small + ${res.stones.large} Large Magic Stones, 💰 ${res.gold} gold. The floor must be tried again.`);
+  } else {
+    const small = Math.ceil(res.stones.small / 2); state.stones.small += small;
+    e.forEach(x => { x.injured = 2; addXp(x, 10); });
+    out.push('<h3>☠ The expedition failed</h3>', `The party escapes with ${small} Small Magic Stones, but everyone is injured: out for 2 stages (heal them at the Church).`);
+  }
+  await modal(out.map(l => l.startsWith('<') ? l : `<p>${l}</p>`).join(''), [['Back to HQ']]);
+}
+
+// Dev shortcut: ?dungeon=3 starts a test expedition on that floor with the starting party
+async function testDungeon(f) {
+  state = newGame(); state.floor = Math.min(DUNGEON_FLOORS, Math.max(1, f));
+  const lv = Number(new URLSearchParams(location.search).get('lv')) || 1 + (f - 1) * 4;
+  state.heroes.forEach((x, i) => { x.level = Math.max(x.level, lv); x.assign = i < EXP_MAX ? 'exp' : 'wall'; if (x.job === 'recruit' && lv >= 5) x.job = 'knight'; });
+  await nightExpedition(true); title();
 }
 
 preloadArt();
-title();
+const dq = new URLSearchParams(location.search).get('dungeon');
+if (dq) testDungeon(Number(dq)); else title();
