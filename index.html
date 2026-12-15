@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,10 +10,10 @@
 <section id="title" class="screen">
   <div class="title-inner">
     <h1>Protect the Empire</h1>
-    <p class="tag">Pertahankan Thornegate. Taklukkan dungeon di bawah Danau Kelam.</p>
-    <button id="btn-new" class="gold big">Mulai Baru</button>
-    <button id="btn-continue" class="big">Lanjutkan</button>
-    <p class="sub">Prototipe v0.2</p>
+    <p class="tag">Defend Thornegate. Conquer the dungeon beneath the Dark Lake.</p>
+    <button id="btn-new" class="gold big">New Game</button>
+    <button id="btn-continue" class="big">Continue</button>
+    <p class="sub">Prototype v0.3 · 3D</p>
   </div>
 </section>
 
@@ -21,20 +21,20 @@
   <div class="story-inner">
     <h2 id="story-title"></h2>
     <div id="story-text"></div>
-    <button id="story-next" class="gold">Lanjut ▸</button>
+    <button id="story-next" class="gold">Next ▸</button>
   </div>
 </section>
 
 <section id="hub" class="screen hidden">
   <header class="hubhead">
-    <div class="crest">🏰 <b>Markas Thornegate</b><span class="sub"> · <span id="hub-stage"></span> · Dungeon: <span id="hub-floor"></span></span></div>
+    <div class="crest">🏰 <b>Thornegate HQ</b><span class="sub"> · <span id="hub-stage"></span> · Dungeon: <span id="hub-floor"></span></span></div>
     <div id="res"></div>
     <button id="btn-menu">Menu</button>
   </header>
   <nav id="tabs">
-    <button data-tab="town">🏘 Kota</button>
-    <button data-tab="army">⚔ Pasukan <span id="tab-army-badge" class="badge"></span></button>
-    <button data-tab="storage">🎒 Gudang</button>
+    <button data-tab="town">🏘 Town</button>
+    <button data-tab="army">⚔ Army <span id="tab-army-badge" class="badge"></span></button>
+    <button data-tab="storage">🎒 Storage</button>
   </nav>
   <main id="hub-body"></main>
   <footer class="hubfoot"><button id="btn-fight" class="gold big"></button></footer>
@@ -43,15 +43,16 @@
 <section id="battle" class="screen hidden">
   <div class="bhead"><b id="b-title"></b><span id="b-mods"></span><span id="b-info"></span></div>
   <div class="wallhp"><div id="wall-bar"></div><span id="wall-txt"></span></div>
-  <canvas id="field" width="960" height="540"></canvas>
+  <div id="stage3d"><canvas id="field"></canvas><canvas id="overlay"></canvas></div>
+  <div id="bench"></div>
   <div class="skills">
-    <button id="sk-start" class="gold start">⚔ Mulai Gelombang</button>
-    <button id="sk-barricade"><img src="assets/art/barricade.png"><span>Barikade</span></button>
-    <button id="sk-tower"><img src="assets/art/tower_archer.png"><span>Menara</span></button>
+    <button id="sk-start" class="gold start">⚔ Start Wave</button>
+    <button id="sk-barricade"><img src="assets/art/barricade.png"><span>Barricade</span></button>
+    <button id="sk-tower"><img src="assets/art/tower_archer.png"><span>Tower</span></button>
     <button id="sk-golem"><img src="assets/art/golem.png"><span>Golem</span></button>
-    <button id="sk-pit"><img src="assets/art/icon_pit.png"><span>Jebakan</span></button>
-    <button id="sk-cannon"><img src="assets/art/icon_cannon.png"><span>Meriam</span></button>
-    <button id="sk-order"><img src="assets/art/icon_order.png"><span>Perintah Agung</span></button>
+    <button id="sk-pit"><img src="assets/art/icon_pit.png"><span>Pit Trap</span></button>
+    <button id="sk-cannon"><img src="assets/art/icon_cannon.png"><span>Cannon</span></button>
+    <button id="sk-order"><img src="assets/art/icon_order.png"><span>Grand Order</span></button>
     <button id="sk-speed" class="speed">1x</button>
   </div>
   <div id="b-syn"></div>
@@ -63,6 +64,7 @@
 </div></div>
 <div id="modal" class="hidden"><div class="modal-card"><div class="modal-body"></div><div class="modal-buttons"></div></div></div>
 <div id="toast" class="hidden"></div>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

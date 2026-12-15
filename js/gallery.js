@@ -3,8 +3,8 @@ import { HEROES } from './heroes.js';
 import { FxEngine, attackFx, ultFx } from './fx.js';
 
 const RARITY_COLOR = { N: '#9aa3ad', R: '#4fa3ff', SR: '#b56cff', SSR: '#ffb431', EX: '#ff4f6d' };
-const JOB_NAME = { knight: 'Ksatria', archer: 'Pemanah', mage: 'Penyihir', healer: 'Penyembuh', commander: 'Komandan' };
-const STEP_LABEL = ['Dasar', 'Lv 5 (pilih job)', 'Lv 20', 'Lv 35', 'Lv 50'];
+const JOB_NAME = { knight: 'Knight', archer: 'Archer', mage: 'Mage', healer: 'Healer', commander: 'Commander' };
+const STEP_LABEL = ['Base', 'Lv 5 (job pick)', 'Lv 20', 'Lv 35', 'Lv 50'];
 const ORDER = ['EX', 'SSR', 'SR', 'R', 'N'];
 
 const imgs = {};
@@ -19,7 +19,7 @@ let filter = 'ALL', cur = HEROES[0], step = 4, auto = true;
 const filtersEl = document.getElementById('filters');
 ['ALL', ...ORDER].forEach(r => {
   const b = document.createElement('button');
-  b.textContent = r === 'ALL' ? 'Semua' : r;
+  b.textContent = r === 'ALL' ? 'All' : r;
   if (r !== 'ALL') b.style.color = RARITY_COLOR[r];
   b.onclick = () => { filter = r; renderFilters(); renderList(); };
   b.dataset.r = r; filtersEl.appendChild(b);
@@ -56,22 +56,22 @@ function renderDetail() {
     <div class="stage-wrap">
       <canvas id="stage" width="900" height="300"></canvas>
       <div class="controls">
-        <button id="bAtk">▶ Serangan</button>
+        <button id="bAtk">▶ Attack</button>
         <button id="bUlt" class="ult">★ Ultimate</button>
         <button id="bAuto">${auto ? '⏸ Auto' : '▶ Auto'}</button>
-        <span class="lbl">Kelas:</span>
+        <span class="lbl">Class:</span>
         ${STEP_LABEL.map((s, i) => `<button class="st" data-i="${i}">${s}</button>`).join('')}
       </div>
     </div>
     <div class="skills">
-      <div class="sk"><h4>⚔ ${h.attack.name} <small style="color:#9d93b3">(serangan biasa)</small></h4><p>${h.attack.desc}</p></div>
+      <div class="sk"><h4>⚔ ${h.attack.name} <small style="color:#9d93b3">(basic attack)</small></h4><p>${h.attack.desc}</p></div>
       <div class="sk" style="border-color:#7a2b3a"><h4>★ ${h.ult.name} <small style="color:#9d93b3">(ultimate)</small></h4><p>${h.ult.desc}</p></div>
     </div>
     <div class="path">
       ${h.ups.map((u, i) => `<div class="step" data-i="${i + 1}">
         <div class="lv">${STEP_LABEL[i + 1]}</div><div class="cls">${u.cls}</div>
         <div class="nm">+ ${u.name}</div><p>${u.desc}</p>
-        <div class="tag">${[u.atk ? 'efek serangan' : '', u.ult ? 'efek ultimate' : ''].filter(Boolean).join(' · ')}</div></div>`).join('')}
+        <div class="tag">${[u.atk ? 'attack effect' : '', u.ult ? 'ultimate effect' : ''].filter(Boolean).join(' · ')}</div></div>`).join('')}
     </div>`;
   el.querySelector('#bAtk').onclick = () => fire(false);
   el.querySelector('#bUlt').onclick = () => fire(true);
