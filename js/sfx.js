@@ -55,7 +55,10 @@ const SOUNDS = {
   cast: t => { noise(t, 0.28, { f: 500, f2: 2600, q: 1.2, vol: 0.4, a: 0.02 }); tone(t, 0.22, { f: 700, f2: 1500, type: 'sine', vol: 0.05 }); },
   magicBoom: t => { tone(t, 0.32, { f: 120, f2: 38, type: 'sine', vol: 0.55 }); noise(t, 0.35, { type: 'lowpass', f: 2200, f2: 180, vol: 0.45 });
     tone(t + 0.01, 0.25, { f: 1900 + Math.random() * 500, f2: 1200, type: 'triangle', vol: 0.05 }); noise(t + 0.02, 0.3, { type: 'highpass', f: 6000, vol: 0.08, a: 0.01 }); },
-  impact: t => { noise(t, 0.12, { type: 'lowpass', f: 1200, vol: 0.35 }); tone(t, 0.1, { f: 140, f2: 60, vol: 0.3 }); },
+  // base hit: short punchy thump + crack; big hit adds a deeper body and crunch
+  hit: t => { tone(t, 0.09, { f: 190, f2: 55, type: 'sine', vol: 0.5 }); noise(t, 0.06, { type: 'bandpass', f: 2600, q: 0.8, vol: 0.35, a: 0.002 }); },
+  hitBig: t => { tone(t, 0.18, { f: 150, f2: 35, type: 'sine', vol: 0.7 }); noise(t, 0.16, { type: 'lowpass', f: 3000, f2: 250, vol: 0.55, a: 0.002 }); noise(t, 0.05, { type: 'highpass', f: 4000, vol: 0.2, a: 0.001 }); },
+    impact: t => { noise(t, 0.12, { type: 'lowpass', f: 1200, vol: 0.35 }); tone(t, 0.1, { f: 140, f2: 60, vol: 0.3 }); },
   zap: t => { noise(t, 0.22, { f: 2000, f2: 600, q: 3, vol: 0.25 }); tone(t, 0.2, { f: 1200, f2: 300, type: 'square', vol: 0.05 }); },
   cannonFire: t => { noise(t, 0.35, { type: 'lowpass', f: 900, f2: 200, vol: 0.6 }); tone(t, 0.3, { f: 90, f2: 40, vol: 0.5 }); },
   explosion: t => { noise(t, 0.7, { type: 'lowpass', f: 1400, f2: 120, vol: 0.8, a: 0.01 }); tone(t, 0.5, { f: 70, f2: 30, vol: 0.6 }); },
@@ -74,7 +77,7 @@ const SOUNDS = {
   lose: t => { [392, 370, 349, 262].forEach((f, i) => tone(t + i * 0.25, i === 3 ? 0.9 : 0.3, { f, type: 'triangle', vol: 0.12 })); },
 };
 // Minimum gap between two plays of the same sound, so big fights don't turn into noise.
-const GAP = { swing: 0.05, slash: 0.05, thrust: 0.05, aura: 0.08, arrow: 0.06, magic: 0.08, charge: 0.1, cast: 0.07, magicBoom: 0.06, impact: 0.05, zap: 0.08, enemyDie: 0.07, gem: 0.08, wallHit: 0.15, explosion: 0.12 };
+const GAP = { swing: 0.05, slash: 0.05, thrust: 0.05, aura: 0.08, arrow: 0.06, magic: 0.08, charge: 0.1, cast: 0.07, magicBoom: 0.06, hit: 0.045, hitBig: 0.08, impact: 0.05, zap: 0.08, enemyDie: 0.07, gem: 0.08, wallHit: 0.15, explosion: 0.12 };
 
 export function play(name, delay = 0) {
   if (muted || !init() || ctx.state !== 'running') return;
