@@ -196,19 +196,23 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
 .dtop { position: absolute; top: 6px; left: 8px; right: 8px; display: flex; align-items: center; gap: 10px; font-size: .9rem; text-shadow: 0 1px 3px #000; pointer-events: none; }
 .dtop > * { pointer-events: auto; }
 #d-title { white-space: nowrap; color: #ffe9a8; }
-#d-map { flex: 1; text-align: center; font-size: 1rem; white-space: nowrap; overflow: hidden; }
+.dleft { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#d-map { font-size: .9rem; white-space: nowrap; overflow: hidden; }
 #d-map span { opacity: .45; padding: 0 2px; }
 #d-map span.done { opacity: .9; filter: grayscale(1); }
 #d-map span.cur { opacity: 1; font-size: 1.3rem; filter: drop-shadow(0 0 6px #ffe14f); }
 #d-map i { opacity: .35; font-style: normal; }
-.dbtns { display: flex; gap: 4px; }
+.dbtns { display: flex; gap: 4px; margin-left: auto; align-self: flex-start; }
 .dbtns button { padding: 4px 10px; font-size: .8rem; }
-#d-order { position: absolute; top: 38px; left: 8px; display: flex; gap: 3px; align-items: center; pointer-events: none; }
-#d-order > * { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #4fa3ff; background: #1c1a26; object-fit: cover; object-position: top; display: grid; place-items: center; font-style: normal; font-weight: bold; font-size: .75rem; color: #111; }
-#d-order > :first-child { width: 38px; height: 38px; border-color: #ffe14f; box-shadow: 0 0 10px #ffe14f; }
+/* initiative bar, top centre */
+#d-order { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; align-items: center; pointer-events: none; padding: 4px 6px 4px; background: rgba(14, 12, 22, .85); border: 2px solid #6d6488; border-radius: 4px; box-shadow: 0 2px 0 #000, inset 0 0 0 1px #000; }
+#d-order:empty { display: none; }
+#d-order::after { content: 'INITIATIVE'; position: absolute; left: 6px; bottom: -15px; font-size: .58rem; letter-spacing: 2px; color: #ffe9a8; text-shadow: 0 1px 2px #000; }
+#d-order > * { width: 32px; height: 32px; border-radius: 3px; border: 2px solid #3fbf5f; background: #1c1a26; object-fit: cover; object-position: top; display: grid; place-items: center; font-style: normal; font-weight: bold; font-size: .8rem; color: #111; }
+#d-order > :first-child { width: 40px; height: 40px; border-color: #ffe14f; box-shadow: 0 0 10px #ffe14f; }
 #d-order .e { border-color: #ff5a5a; background: #3a1820; color: #ffb0b0; }
 #d-order .e.g { border-color: #ff2050; background: #5a1020; }
-#d-party { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; flex-wrap: wrap; max-width: 58%; }
+#d-party { position: absolute; left: 50%; transform: translateX(-50%); bottom: 6px; display: flex; gap: 4px; flex-wrap: nowrap; max-width: calc(100% - 12px); }
 .dp { display: flex; gap: 5px; align-items: center; background: rgba(12, 10, 20, .78); border: 1px solid var(--rc, #555); border-radius: 8px; padding: 3px 6px 3px 3px; width: 150px; font-size: .72rem; transition: transform .15s; }
 .dp img, .dp > i { width: 38px; height: 38px; object-fit: cover; object-position: top; border-radius: 6px; background: #2c2838; font-style: normal; display: grid; place-items: center; color: #111; font-weight: bold; }
 .dp .dpi { flex: 1; min-width: 0; }
@@ -230,6 +234,16 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
 #d-cmd button small { opacity: .75; font-size: .68rem; }
 #d-cmd button.gold { background: linear-gradient(90deg, #6b4a10, #b8862a); border-color: #ffe14f; animation: pulse 1s ease-in-out infinite alternate; }
 @keyframes pulse { to { box-shadow: 0 0 14px #ffe14f; } }
+/* floating tactics-style command menu beside the active hero */
+#d-cmd.float { right: auto; bottom: auto; width: 190px; gap: 0; padding: 4px; background: rgba(16, 14, 28, .94); border: 2px solid #c9c0e0; border-radius: 4px; box-shadow: 0 0 0 2px #000, 0 6px 16px #000a; }
+#d-cmd.float .dcmd-who { background: none; padding: 2px 6px 4px; font-size: .74rem; border-bottom: 1px solid #ffffff22; margin-bottom: 2px; }
+#d-cmd.float button { background: none; border: 0; border-radius: 2px; padding: 4px 8px 4px 22px; position: relative; animation: none; box-shadow: none; }
+#d-cmd.float button b { font-size: .95rem; letter-spacing: 1px; text-transform: uppercase; }
+#d-cmd.float button:not(:disabled):hover, #d-cmd.float button:not(:disabled):focus-visible { background: rgba(255, 255, 255, .14); }
+#d-cmd.float button:not(:disabled):hover::before, #d-cmd.float:not(:hover) button:first-of-type::before { content: '▶'; position: absolute; left: 6px; top: 6px; font-size: .7rem; color: #fff; }
+#d-cmd.float button small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .62rem; }
+#d-cmd.float button.gold b { color: #ffe14f; text-shadow: 0 0 8px #ffe14f; }
+#d-cmd.float button:disabled { opacity: .4; }
 .dcmd-who, .dcmd-auto { background: rgba(0, 0, 0, .7); padding: 4px 8px; border-radius: 6px; font-weight: bold; color: #ffe9a8; font-size: .85rem; }
 .dcmd-who small { color: #ccc; font-weight: normal; }
 /* Ultimate cut-in */
@@ -249,8 +263,8 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
 @keyframes ciLines { to { background-position: -40px 0; } }
 @media (max-height: 500px), (max-width: 700px) {
   .dp { width: 118px; font-size: .62rem; } .dp img, .dp > i { width: 28px; height: 28px; } .dp .dpi b { font-size: .66rem; }
-  #d-cmd { width: 170px; } #d-cmd button { padding: 3px 8px; } #d-cmd button small { font-size: .58rem; }
-  .dtop { font-size: .75rem; } #d-order > * { width: 22px; height: 22px; } #d-order > :first-child { width: 30px; height: 30px; }
+  #d-cmd { width: 170px; } #d-cmd.float { width: 140px; } #d-cmd.float button b { font-size: .74rem; } #d-cmd.float button small, #d-cmd.float .dcmd-who small { display: none; } #d-cmd.float button { padding: 3px 6px 3px 20px; } #d-cmd button { padding: 3px 8px; } #d-cmd button small { font-size: .58rem; }
+  .dtop { font-size: .75rem; } #d-order > * { width: 24px; height: 24px; } #d-order > :first-child { width: 30px; height: 30px; } .dp { width: 104px; }
 }
 body:has(#dungeon:not(.hidden)) #sfx-toggle { top: 40px; bottom: auto; left: auto; right: 10px; }
 #d-loot { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; background: rgba(14, 10, 24, .9); border: 2px solid #ffd84f; border-radius: 12px; padding: 10px 22px; text-align: center; box-shadow: 0 0 30px #ffd84f88; }
