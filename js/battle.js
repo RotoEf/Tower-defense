@@ -494,11 +494,29 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
   }
   // 5. REACTION: enemy flashes the spell colour, gets knocked back and squashed; a tiny hit-stop sells the impact.
   let hitStop = 0, hitStopCd = 0;
-  function react(e, color, push) {
-    e.flash = 1; e.flashC.set(lighter(color, 0.6)); e.numC = lighter(color, 0.72); e.hitT = 0.22;
-    if (!e.d.boss) { e.kb = 0.18; e.x += push * (e.d.flying ? 1.3 : 1); }
+  function react(e, color) {
+    e.numC = lighter(color, 0.72);
   }
-  function doHitStop(t) { if (hitStopCd <= 0) { hitStop = t; hitStopCd = 0.35; } }
+  function doHitStop(t) { if (hitStopCd <= 0 || t > hitStop + 0.02) { hitStop = Math.max(hitStop, t); hitStopCd = 0.3; } }
+  // Particles blasted out in the direction of the hit: a cone of spark streaks, a few heavier chunks, a white puff.
+  function hitBlast(P, dir, color, big) {
+    const n = big ? 14 : 8;
+    for (let i = 0; i < n; i++) {
+      if (parts.length > 900) break;
+      const v = dir.clone().add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(0.9)).normalize()
+        .multiplyScalar((big ? 12 : 9) * (0.5 + Math.random() * 0.7));
+      const m = new THREE.Mesh(G.arrow, glow(i % 3 ? color : '#ffffff')); m.position.copy(P); dyn.add(m);
+      parts.push({ m, v, t: 0.25 + Math.random() * 0.2, life: 0.4, s: 1, grav: -16, streak: true });
+    }
+    for (let i = 0; i < (big ? 5 : 3); i++) {
+      if (parts.length > 900) break;
+      const v = dir.clone().add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.6 + 0.3, Math.random() - 0.5)).normalize().multiplyScalar(4 + Math.random() * 3);
+      const m = new THREE.Mesh(G.sphere, glow(color)); m.position.copy(P); m.scale.setScalar(0.08 + Math.random() * 0.06); dyn.add(m);
+      parts.push({ m, v, t: 0.5, life: 0.5, s: m.scale.x, grav: -14 });
+    }
+    const puff = glowSprite('#ffffff', 0.1, true); puff.position.copy(P).addScaledVector(dir, 0.25);
+    addFx(puff, 0.12, (f, k) => { puff.scale.setScalar((big ? 1.6 : 1.1) * (0.6 + (1 - k))); puff.material.opacity = k; });
+  }
   function gemFx(X, Y, Z) {
     const m = new THREE.Mesh(G.gem, basic('#c77dff', 1)); m.position.set(X, Y, Z);
     addFx(m, 0.7, (f, k) => { m.position.y = Y + (1 - k) * 1.4; m.rotation.y += 0.2; m.material.opacity = k; });
@@ -538,12 +556,25 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     gemFx(o.position.x, y0 + eHeight(e.d), o.position.z); sfx('enemyDie'); sfx('gem', 0.05);
     fx.push({ obj: o, t: 0.4, dur: 0.4, upd: (f, k) => { o.scale.setScalar(Math.max(0.01, k)); o.position.y = y0 - (1 - k) * 0.5; } });
   }
-  function damage(e, amount, type) {
+  // Base hit feel for EVERY hit (heroes, towers, golems, cannon, spells): white flash, sound, particles blasted
+  // away from the attacker, knockback, screen shake + a tiny freeze. src = attacker/blast point in field px.
+  function damage(e, amount, type, src, color) {
     if (e.dead) return;
     if (e.trait === 'ethereal' && type !== 'magic' && Math.random() < 0.35) { if (Math.random() < 0.3) floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.4, e.obj.position.z, 'MISS', '#aab'); return; }
     const res = type === 'magic' ? e.d.magRes : e.d.physRes, dmg = amount * (1 - res) * (e.stone ? 0.15 : 1);
-    e.hp -= dmg; e.hitT = 0.18; e.flash = 1; if (type !== 'magic') e.flashC.set('#ffffff');
+    e.hp -= dmg;
     const big = dmg >= e.max * 0.2 || e.hp <= 0;
+    let dx = e.x - (src ? src.x : WALL_X), dy = e.y - (src ? src.y : e.y); const dl = Math.hypot(dx, dy);
+    if (dl < 1) { dx = 1; dy = 0; } else { dx /= dl; dy /= dl; }
+    e.hitT = 0.22; e.flash = 1; e.flashC.set('#ffffff');
+    if (!e.d.boss) {
+      const kb = (big ? 16 : 8) * (e.d.flying ? 1.3 : 1);
+      e.x = Math.min(W + 40, e.x + dx * kb); e.y = Math.max(FIELD_TOP + 8, Math.min(FIELD_BOT - 8, e.y + dy * kb * 0.7)); e.kb = 0.18;
+    } else e.kb = 0.1;
+    const P = ePos(e), c = color || (type === 'magic' ? '#ffb070' : '#fff1c9');
+    hitBlast(P, new THREE.Vector3(dx, 0.25, dy).normalize(), c, big);
+    sfx(big ? 'hitBig' : 'hit');
+    shake = Math.max(shake, big ? 0.2 : 0.07); doHitStop(big ? 0.07 : 0.035);
     floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.4, e.obj.position.z, Math.round(dmg) + (big ? '!' : ''),
       type === 'magic' ? (e.numC || '#ffb070') : '#ffffff', big ? 1.5 : 1, type === 'magic');
     if (e.hp <= 0) kill(e);
@@ -606,7 +637,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     live.forEach((t, i) => later(0.3 + i * 0.18, () => {
       const X = wx(t.x), Z = wz(t.y), tx = t.x, ty = t.y;
       meteorFx(X, Z, '#ffd84f', () => {
-        for (const e of [...enemies]) if (!e.dead && Math.hypot(e.x - tx, e.y - ty) < 80 + e.d.r) damage(e, dmg, 'magic');
+        for (const e of [...enemies]) if (!e.dead && Math.hypot(e.x - tx, e.y - ty) < 80 + e.d.r) damage(e, dmg, 'magic', { x: tx - 20, y: ty }, '#ffd84f');
         boom(X, 0.8, Z, 2.2, '#ffd84f', 0.5); ringFx(X, Z, 2.6, '#fff1a0'); burst(X, 0.5, Z, '#ffd84f', 24, 6, 0.12, 0.7);
         shake = Math.max(shake, 0.3); sfx('explosion');
       });
@@ -657,7 +688,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     }
     const dmg = u.s.atk * (1 + atkBonus) * 8, R2 = 150, X = wx(tgt.x), Z = wz(tgt.y), tx = tgt.x, ty = tgt.y;
     const hit = () => {
-      for (const e of [...enemies]) if (!e.dead && Math.hypot(e.x - tx, e.y - ty) < R2 + e.d.r) damage(e, dmg, u.s.dmgType);
+      for (const e of [...enemies]) if (!e.dead && Math.hypot(e.x - tx, e.y - ty) < R2 + e.d.r) damage(e, dmg, u.s.dmgType, { x: tx - 20, y: ty }, color);
       pillarFx(X, Z, 2.4, color); boom(X, 1, Z, 2.8, color, 0.6);
       ringFx(X, Z, R2 * S, color); later(0.12, () => ringFx(X, Z, R2 * S * 1.4, '#ffffff')); later(0.24, () => ringFx(X, Z, R2 * S * 1.8, color));
       burst(X, 0.6, Z, color, 60, 9, 0.14, 0.9); burst(X, 0.6, Z, '#ffffff', 20, 6, 0.1, 0.6);
@@ -745,7 +776,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     const m = magic ? magicCore(color, !!u.s.splash) : new THREE.Mesh(G.arrow, basic(color));
     if (magic) m.position.copy(handPos(u, fromY)); else m.position.set(wx(u.x), fromY, wz(u.y));
     dyn.add(m);
-    shots.push({ obj: m, tgt: best, dmg, type: u.s.dmgType, splash: u.s.splash ? u.s.splash * (1 + splashBonus) : 0, color, trail: magic, magic, spd: 7 });
+    shots.push({ obj: m, tgt: best, dmg, type: u.s.dmgType, splash: u.s.splash ? u.s.splash * (1 + splashBonus) : 0, color, trail: magic, magic, spd: 7, src: { x: u.x, y: u.y } });
   }
 
   // Attack strength of one monster hit, with its trait (ambush strikes twice, dive bombs double on the first hit)
@@ -849,7 +880,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     for (const g of golems) {
       g.cd -= dt; g.punch = Math.max(0, g.punch - dt); if (g.cd > 0) continue;
       const near = enemies.filter(e => !e.dead && !e.d.flying && Math.hypot(e.x - g.x, e.y - g.y) < g.r + e.d.r + 20);
-      if (near.length) { g.cd = 1.2; g.punch = 0.25; near.slice(0, 3).forEach(e => damage(e, g.atk, 'phys')); sfx('impact'); slashFx(wx(g.x) + 0.8, 1, wz(g.y), '#cfeaff'); }
+      if (near.length) { g.cd = 1.2; g.punch = 0.25; near.slice(0, 3).forEach(e => damage(e, g.atk, 'phys', g, '#cfeaff')); sfx('impact'); slashFx(wx(g.x) + 0.8, 1, wz(g.y), '#cfeaff'); }
     }
     for (const t of towers) {
       t.cd -= dt; if (t.cd > 0) continue;
@@ -860,7 +891,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       t.cd = 1 / t.g.rate; sfx(tm ? 'cast' : 'arrow');
       const m = tm ? magicCore('#b48cff', !!t.g.splash) : new THREE.Mesh(t.g.splash ? G.sphere : G.arrow, basic('#ffe9a8')); if (!tm && t.g.splash) m.scale.setScalar(0.18);
       m.position.set(wx(t.x), 2.3, wz(t.y)); dyn.add(m);
-      shots.push({ obj: m, tgt: best, dmg: t.g.atk * Math.max(1, stage.scale * 0.8), type: t.g.dmgType, splash: t.g.splash || 0, color: tm ? '#b48cff' : '#ffe9a8', trail: tm, magic: tm, spd: 7 });
+      shots.push({ obj: m, tgt: best, dmg: t.g.atk * Math.max(1, stage.scale * 0.8), type: t.g.dmgType, splash: t.g.splash || 0, color: tm ? '#b48cff' : '#ffe9a8', trail: tm, magic: tm, spd: 7, src: { x: t.x, y: t.y } });
     }
 
     const rate = rateMult * (orderTime > 0 ? 1.5 : 1);
@@ -884,7 +915,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
         const thrust = /spear|lance|halberd|pitchfork|rapier/i.test(HERO_DEF[u.h.heroId]?.weapon || '');
         sfx('swing', Math.max(0, hitIn - 0.12) / speed);
         later(hitIn, () => {
-          if (tgt.dead) return; damage(tgt, dmg, 'phys'); const p = ePos(tgt), c = heroColor(u);
+          if (tgt.dead) return; damage(tgt, dmg, 'phys', u, auraColor(u)); const p = ePos(tgt), c = heroColor(u);
           auraFx(u, p, auraColor(u), thrust); slashFx(p.x - 0.2, p.y, p.z, c); sfx(thrust ? 'thrust' : 'slash'); sfx('aura');
         });
       } else {
@@ -900,7 +931,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
         s.obj.position.lerpVectors(s.from, s.to, k); s.obj.position.y += Math.sin(k * Math.PI) * 4;
         if (k >= 1) {
           s.done = true;
-          for (const e of enemies) if (Math.hypot(e.x - s.x, e.y - s.y) < fp.cannonR + e.d.r) damage(e, s.dmg, 'phys');
+          for (const e of enemies) if (Math.hypot(e.x - s.x, e.y - s.y) < fp.cannonR + e.d.r) damage(e, s.dmg, 'phys', { x: s.x - 15, y: s.y }, '#ffb347');
           boom(s.to.x, 0.4, s.to.z, fp.cannonR * S, '#ffb347', 0.45); ringFx(s.to.x, s.to.z, fp.cannonR * S, '#ffd27a');
           burst(s.to.x, 0.4, s.to.z, '#ff8a3d', 26, 6, 0.16, 0.7); burst(s.to.x, 0.4, s.to.z, '#555555', 12, 2, 0.35, 1, 1.5); shake = Math.max(shake, 0.35); sfx('explosion');
         }
@@ -912,14 +943,14 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       if (s.magic && (d <= v || t.dead)) {
         s.done = true;
         const hit = s.splash ? enemies.filter(e => !e.dead && Math.hypot(e.x - t.x, e.y - t.y) < s.splash + e.d.r) : t.dead ? [] : [t];
-        for (const e of hit) { react(e, s.color, s.splash ? 10 : 6); damage(e, s.dmg, s.type); }
+        for (const e of hit) { react(e, s.color); damage(e, s.dmg, s.type, s.splash ? { x: t.x - 15, y: t.y } : s.src, s.color); }
         const big = !!s.splash;
         magicHitFx(to, s.color, big ? Math.max(0.9, s.splash * S * 0.9) : 0.6, big);
         if (hit.length) { sfx('magicBoom'); if (big) { shake = Math.max(shake, 0.12); doHitStop(0.05); } }
       } else if (d <= v || t.dead) {
         s.done = true;
-        if (s.splash) { for (const e of enemies) if (!e.dead && Math.hypot(e.x - t.x, e.y - t.y) < s.splash + e.d.r) damage(e, s.dmg, s.type); boom(to.x, to.y, to.z, s.splash * S, s.color || '#ff8a3d', 0.3); sfx('zap'); burst(to.x, to.y, to.z, s.color || '#ff8a3d', 10, 4, 0.1, 0.45); }
-        else if (!t.dead) { damage(t, s.dmg, s.type); sfx(s.type === 'magic' ? 'zap' : 'impact'); burst(to.x, to.y, to.z, s.color || '#ffe9a8', 4, 2.5, 0.07, 0.25); }
+        if (s.splash) { for (const e of enemies) if (!e.dead && Math.hypot(e.x - t.x, e.y - t.y) < s.splash + e.d.r) damage(e, s.dmg, s.type, { x: t.x - 15, y: t.y }, s.color); boom(to.x, to.y, to.z, s.splash * S, s.color || '#ff8a3d', 0.3); sfx('zap'); burst(to.x, to.y, to.z, s.color || '#ff8a3d', 10, 4, 0.1, 0.45); }
+        else if (!t.dead) { damage(t, s.dmg, s.type, s.src, s.color); sfx(s.type === 'magic' ? 'zap' : 'impact'); burst(to.x, to.y, to.z, s.color || '#ffe9a8', 4, 2.5, 0.07, 0.25); }
       } else { s.obj.lookAt(to); s.obj.rotateY(Math.PI / 2); s.obj.position.addScaledVector(to.sub(s.obj.position).normalize(), v); if (s.magic) magicTrail(s); else if (s.trail && Math.random() < 0.7) burst(s.obj.position.x, s.obj.position.y, s.obj.position.z, s.color, 1, 0.4, 0.09, 0.3, 0, 0.2); }
     }
     for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
@@ -965,9 +996,9 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       body.rotation.z = e.attacking ? Math.sin(e.phase * 2) * 0.18 : Math.sin(e.phase) * 0.06;
       body.position.x = e.attacking ? -Math.max(0, Math.sin(e.phase * 2)) * 0.15 : 0;
       e.kb = Math.max(0, e.kb - dt); e.flash = Math.max(0, e.flash - dt * 5);
-      if (e.kb > 0) { body.rotation.z -= Math.sin(e.kb / 0.18 * Math.PI) * 0.35; body.position.x += Math.sin(e.kb / 0.18 * Math.PI) * 0.12; }
+      if (e.kb > 0) { const kk = Math.sin(e.kb / 0.18 * Math.PI); body.rotation.z -= kk * 0.4; body.position.x += kk * 0.15; body.position.y += kk * 0.08; }
       const hk = e.hitT > 0 ? e.hitT / 0.22 : 0, sq = 1 - Math.sin(hk * Math.PI * 2) * 0.16 * hk; body.scale.set(1 + (1 - sq) * 0.6, sq, 1 + (1 - sq) * 0.6);
-      for (const m of e.mats) m.emissive?.copy(e.flashC).multiplyScalar(e.flash * 0.9);
+      for (const m of e.mats) m.emissive?.copy(e.flashC).multiplyScalar(Math.min(1, e.flash * 1.4));
     }
     for (const u of units) {
       const o = u.obj, base = u.slot.row === 'top' ? WALL_H + 0.08 : 0;
