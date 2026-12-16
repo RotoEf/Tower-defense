@@ -90,6 +90,16 @@ function glowTex() {
   }));
 }
 // Magic circle: rings, a star and rune glyphs (white, tinted by the material colour)
+// Battle-grid tile highlight: soft fill with a bright bevelled edge
+let _tileTex = null;
+function tileTex() {
+  if (_tileTex) return _tileTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 10, 64, 64, 90); g.addColorStop(0, 'rgba(255,255,255,0.25)'); g.addColorStop(1, 'rgba(255,255,255,0.6)');
+  x.fillStyle = g; x.fillRect(6, 6, 116, 116);
+  x.strokeStyle = '#fff'; x.lineWidth = 6; x.strokeRect(7, 7, 114, 114);
+  return (_tileTex = new THREE.CanvasTexture(c));
+}
 function runeTex() {
   return RUNE || (RUNE = canvasTex(512, 512, (g, w) => {
     const c = w / 2; g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.shadowColor = '#fff'; g.shadowBlur = 10;
@@ -172,10 +182,11 @@ function buildDungeon(scene, rooms, theme) {
     scene.add(mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.6, 5), lam('#3a2a1a'), x + 0.7, 3.0, -4.95));
   }
   // Gates between rooms (front pillars frame the shot)
+  const gates = []; // front pillars + arches: hidden in the high tactical battle view so they never block it
   for (let i = 0; i <= rooms.length; i++) {
     const gx = i * GAP - GAP / 2 + 2;
-    for (const z of [-4.8, 5.6]) { scene.add(mesh(new THREE.BoxGeometry(1.2, 7.5, 1.2), lam(T.wall), gx, 3.75, z)); }
-    const arch = mesh(new THREE.BoxGeometry(1.4, 0.8, 11.6), lam(T.wall), gx, 7.4, 0.4); scene.add(arch);
+    for (const z of [-4.8, 5.6]) { const pl = mesh(new THREE.BoxGeometry(1.2, 7.5, 1.2), lam(T.wall), gx, 3.75, z); scene.add(pl); if (z > 0) gates.push(pl); }
+    const arch = mesh(new THREE.BoxGeometry(1.4, 0.8, 11.6), lam(T.wall), gx, 7.4, 0.4); scene.add(arch); gates.push(arch);
   }
   // Decorations: crystals, rocks, puddles, bones
   const crystalM = new THREE.MeshLambertMaterial({ color: T.accent, emissive: T.accent, emissiveIntensity: 0.35, flatShading: true });
@@ -205,7 +216,7 @@ function buildDungeon(scene, rooms, theme) {
   const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const dust = new THREE.Points(dg, new THREE.PointsMaterial({ map: glowTex(), color: T.accent, size: 0.12, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
   scene.add(dust);
-  return { torches, lights, dust };
+  return { torches, lights, dust, gates };
 }
 function buildChest() {
   const g = new THREE.Group(), wood = lam('#7a4a24'), gold = lam('#e0b040');
@@ -341,18 +352,64 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
   }
   const tasks = [], parts = [], texts = [];
   let enemies = [], turn = null, target = null, cmdResolve = null, rally = 0;
-  const cam = { pos: new THREE.Vector3(-8, 4.5, 9.5), look: new THREE.Vector3(-6, 1, -0.5) };
+  const cam = { pos: new THREE.Vector3(-8, 4.5, 9.5), look: new THREE.Vector3(-6, 1, -0.5), fk: 1 };
 
   // ----- timing helpers (game time: scaled by speed & slow motion) -----
   const tween = (dur, fn = () => {}) => new Promise(res => tasks.push({ t: 0, dur: Math.max(0.001, dur), fn, res }));
   const wait = s => tween(s);
   const later = (s, fn) => { tween(s).then(() => { if (!ended) fn(); }); };
-  function camTo(pos, look, dur = 0.6) {
-    const p0 = cam.pos.clone(), l0 = cam.look.clone();
-    return tween(dur, k => { const e = ease(k); cam.pos.lerpVectors(p0, pos, e); cam.look.lerpVectors(l0, look, e); });
+  // fk = field-of-view factor (the tactical battle view uses a long, narrow lens for a near-isometric look)
+  function camTo(pos, look, dur = 0.6, fk = 1) {
+    const p0 = cam.pos.clone(), l0 = cam.look.clone(), f0 = cam.fk;
+    return tween(dur, k => { const e = ease(k); cam.pos.lerpVectors(p0, pos, e); cam.look.lerpVectors(l0, look, e); cam.fk = f0 + (fk - f0) * e; });
   }
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const battleCam = cx => [V(cx + 0.2, 4.2, 9.6), V(cx + 0.2, 1.0, -0.6)];
+  // isometric-style battle view: high and diagonal from the party's side, grid in the middle
+  const battleCam = cx => [V(cx - 14, 16, 13.5), V(cx + 0.2, 0.3, -0.2), R.h < 500 ? 0.68 : 0.6];
+  // ----- tactical battle grid: 7 columns x 5 rows, party on the left tiles, monsters on the right -----
+  const TILE = 1.5, ROWS = [-2, -1, 0, 1, 2], tileZ = r => r * TILE - 0.2;
+  let grid = null;
+  const stoneMats = ['#4a4652', '#55505c', '#3f3c47', '#4e4a44'].map(c => lam(c));
+  function buildGrid(cx) {
+    clearGrid();
+    grid = { g: new THREE.Group(), tiles: [] };
+    for (let c = -3; c <= 3; c++) for (const r of ROWS) {
+      const x = cx + c * TILE, z = tileZ(r);
+      const st = mesh(new THREE.BoxGeometry(TILE - 0.08, 0.08, TILE - 0.08), pick(stoneMats), x, 0.04, z); st.castShadow = false; st.rotation.y = rnd(-0.02, 0.02);
+      const hl = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ map: tileTex(), color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
+      hl.scale.setScalar(TILE - 0.12); hl.position.set(x, 0.1, z);
+      grid.g.add(st, hl); grid.tiles.push({ x, z, hl });
+    }
+    grid.g.scale.setScalar(0.01); scene.add(grid.g);
+    tween(0.35, k => grid && grid.g.scale.setScalar(Math.max(0.01, ease(k))));
+  }
+  function clearGrid() {
+    if (!grid) return;
+    const g = grid.g; grid = null;
+    g.traverse(o => { if (o.isMesh) { o.geometry !== GEO.plane && o.geometry.dispose(); if (!stoneMats.includes(o.material)) o.material.dispose(); } });
+    scene.remove(g);
+  }
+  const tileAt = p => grid?.tiles.reduce((b, t) => (Math.hypot(t.x - p.x, t.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? t : b));
+  function updateGrid() {
+    if (!grid) return;
+    for (const t of grid.tiles) t.st = null;
+    const mark = (u, st) => { if (!u.home) return; const t = tileAt(u.home); if (t && (!t.st || st.p > t.st.p)) t.st = st; };
+    const pulse = 0.75 + Math.sin(time * 6) * 0.2;
+    for (const u of heroes) if (u.alive) mark(u, turn === u ? { c: '#8dffa8', o: pulse, p: 3 } : { c: '#3fbf5f', o: 0.38, p: 1 });
+    for (const e of foes()) mark(e, e === target ? { c: '#ff4040', o: 0.45 + pulse * 0.35, p: 2 } : turn === e ? { c: '#ffb040', o: pulse * 0.8, p: 3 } : { c: '#c03030', o: 0.2, p: 0 });
+    for (const t of grid.tiles) {
+      const m = t.hl.material;
+      if (t.st) { m.color.set(t.st.c); m.opacity += (t.st.o - m.opacity) * 0.3; } else m.opacity *= 0.8;
+    }
+  }
+  // free monster tile (for summons)
+  function freeEnemyTile(cx) {
+    for (const c of [2, 3, 1]) for (const r of [0, -1, 1, -2, 2]) {
+      const x = cx + c * TILE, z = tileZ(r);
+      if (!foes().some(o => o.home && Math.abs(o.home.x - x) < 0.5 && Math.abs(o.home.z - z) < 0.5)) return V(x, 0, z);
+    }
+    return V(cx + 2 * TILE, 0, rnd(-3, 3));
+  }
 
   // ----- particles & effects -----
   function spark(p, color, n, spd = 3, size = 0.35, life = 0.6, grav = -4, up = 1) {
@@ -668,7 +725,7 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     u.ult = 0;
     const hd = u.hd, name = hd?.ult?.name || 'Ultimate', color = u.color;
     const P = u.pos(), cx = rooms[roomIdx] ? roomIdx * GAP : P.x + 3;
-    const [bcp, bcl] = battleCam(cx);
+    const [bcp, bcl, bfk] = battleCam(cx);
     slow = 0.55; dimA = 0;
     tween(0.4, k => { dimA = 0.55 * k; hemi.intensity = 0.7 * (1 - k * 0.7); });
     // 1. Close-up on the hero, magic circle, gathering light
@@ -706,7 +763,7 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     say(`✦ ${name}!`, 1.4);
     await wait(0.9);
     slow = 1; tween(0.4, k => { dimA = 0.55 * (1 - k); hemi.intensity = 0.7 * (0.3 + 0.7 * k); });
-    await camTo(bcp, bcl, 0.5);
+    await camTo(bcp, bcl, 0.5, bfk);
   }
   // Mana-Khemia-style cut-in: a coloured band slides across with the hero portrait and the skill name
   function cutIn(u, name) {
@@ -720,8 +777,8 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
   // ----- enemy actions -----
   const TXT = (e, t, c = '#ffd27a') => floatText(e.pos().add(V(0, e.height + 0.6, 0)), t, c, true);
   function spawnMinion(type, near) {
-    const n = makeEnemyUnit(type); const free = [-2.8, -1.2, 0.4, 2, 3.2].find(z => !foes().some(o => Math.abs(o.obj.position.z - z) < 0.9)) ?? rnd(-3, 3);
-    n.obj.position.set(near.obj.position.x - 1.2, n.flying ? 1 : 0, free); n.next = 100 / n.spd;
+    const n = makeEnemyUnit(type), at = freeEnemyTile(roomCx);
+    n.obj.position.set(at.x, n.flying ? 1 : 0, at.z); n.home = at; n.next = 100 / n.spd;
     enemies.push(n); circleFx(n.pos(), 1.4, '#b06bff', 1); spark(n.pos(), '#b06bff', 12, 2, 0.35, 0.7, 1, 2);
   }
   // Returns true when the trait used up the monster's turn
@@ -795,7 +852,16 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
 
   // ----- command input (DOM) -----
   const cmdBox = ui.querySelector('#d-cmd'), partyBox = ui.querySelector('#d-party'), orderBox = ui.querySelector('#d-order'), mapBox = ui.querySelector('#d-map');
-  function setCmd(html) { cmdBox.innerHTML = html; }
+  function setCmd(html) { cmdBox.innerHTML = html; placeCmd(); }
+  // the command menu floats beside the active hero (like a tactics RPG); other menus stay docked
+  function placeCmd() {
+    const fl = phase === 'battle' && turn?.kind === 'hero' && cmdBox.childElementCount > 0;
+    cmdBox.classList.toggle('float', fl);
+    if (!fl) { cmdBox.style.left = cmdBox.style.top = ''; return; }
+    const [x, y] = toScreen(turn.obj.position.clone().add(V(0, 1.1, 0))), w = cmdBox.offsetWidth, h = cmdBox.offsetHeight;
+    cmdBox.style.left = `${Math.max(4, Math.min(R.w - w - 4, x + 46))}px`;
+    cmdBox.style.top = `${Math.max(64, Math.min(R.h - h - 64, y - h * 0.5))}px`;
+  }
   function renderParty() {
     partyBox.innerHTML = '';
     for (const u of heroes) {
@@ -825,7 +891,7 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
       if (auto) { setCmd(`<div class="dcmd-auto">AUTO — ${u.name}</div>`); later(0.15, () => { if (cmdResolve === res) { cmdResolve = null; res(autoPick(u)); } }); return; }
       const sk = SKILLS[u.h.job], hd = u.hd;
       const b = (id, label, sub, dis, cls = '') => `<button data-c="${id}" class="${cls}" ${dis ? 'disabled' : ''}><b>${label}</b><small>${sub}</small></button>`;
-      setCmd(`<div class="dcmd-who">${u.name}'s turn <small>· tap an enemy to target</small></div>` +
+      setCmd(`<div class="dcmd-who">${u.name} <small>· tap an enemy to target</small></div>` +
         b('attack', '⚔ Attack', hd?.attack?.name || 'Basic attack') +
         b('skill', `✦ ${sk.name}`, `${sk.mp} MP · ${sk.desc}`, u.mp < sk.mp) +
         b('ult', `★ ${hd?.ult?.name || 'Ultimate'}`, u.ult >= ULT_MAX ? 'READY!' : `${Math.floor(u.ult)}%`, u.ult < ULT_MAX, u.ult >= ULT_MAX ? 'gold' : '') +
@@ -851,8 +917,9 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
   function toScreen(p) { _v.copy(p).project(camera); return [(_v.x + 1) / 2 * R.w, (1 - _v.y) / 2 * R.h, _v.z]; }
 
   // ----- battle loop (turn order by speed) -----
+  let roomCx = 0;
   async function battle(list, cx) {
-    phase = 'battle'; enemies = list; target = foes()[0];
+    roomCx = cx; phase = 'battle'; enemies = list; target = foes()[0];
     const all = () => [...living(), ...foes()];
     for (const u of all()) u.next = 100 / u.spd * rnd(0.3, 1);
     while (!ended) {
@@ -899,7 +966,7 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
   async function walkTo(x) {
     const starts = heroes.map(u => u.obj.position.clone());
     const dist = Math.abs(x - starts[0].x), dur = dist / 4.2;
-    const camP0 = cam.pos.clone(), camL0 = cam.look.clone();
+    const camP0 = cam.pos.clone(), camL0 = cam.look.clone(), f0 = cam.fk;
     await tween(dur, k => {
       heroes.forEach((u, i) => {
         if (!u.alive) return;
@@ -910,16 +977,20 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
       const lx = heroes[0].obj.position.x;
       cam.pos.lerpVectors(camP0, V(lx + 1.2, 4.6, 9.8), Math.min(1, k * 4)); cam.pos.x = lx + 1.2 + (camP0.x - lx - 1.2) * Math.max(0, 1 - k * 4);
       cam.look.set(lx + 3, 1, -0.6);
+      cam.fk = f0 + (1 - f0) * Math.min(1, k * 4);
     });
     heroes.forEach(u => u.obj.position.y = 0);
   }
   async function toBattlePositions(cx) {
     const starts = heroes.map(u => u.obj.position.clone());
-    const [cp, cl] = battleCam(cx);
-    camTo(cp, cl, 0.7);
+    const [cp, cl, fk] = battleCam(cx);
+    camTo(cp, cl, 0.7, fk);
+    buildGrid(cx);
+    // melee heroes on the front column, ranged and support one tile behind, one hero per row
+    const dests = heroes.map((u, i) => V(cx + (u.melee ? -2 : -3) * TILE, 0, tileZ(ROWS[i % 5])));
+    heroes.forEach((u, i) => u.home = dests[i]);
     await tween(0.6, k => heroes.forEach((u, i) => {
-      const dest = V(cx - 2.4 - (i % 2) * 1.7, 0, -3 + i * 1.5);
-      u.obj.position.lerpVectors(starts[i], dest, ease(k));
+      u.obj.position.lerpVectors(starts[i], dests[i], ease(k));
     }));
   }
   function spawnGroup(cx, room) {
@@ -927,16 +998,18 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     if (room.type === 'guardian' || room.type === 'elite') {
       const type = boss ? 'selvira' : FAM.boss, rank = floor.eliteRank;
       const name = boss ? 'Duchess Selvira' : `Elite ${ENEMIES[type].name}${rank > 1 ? ' ' + '★'.repeat(rank) : ''}`;
-      const g = makeEnemyUnit(type, true, name); g.obj.position.set(cx + 3.6, g.flying ? 1 : 0, -0.6); list.push(g);
-      for (let j = 0; j < (boss ? 2 : Math.min(2, rank)); j++) { const e = makeEnemyUnit(pick(FAM.units)); e.obj.position.set(cx + 2.0, e.flying ? 1 : 0, -3 + j * 5.2); list.push(e); }
+      const g = makeEnemyUnit(type, true, name); g.obj.position.set(cx + 3 * TILE, g.flying ? 1 : 0, tileZ(0)); list.push(g);
+      for (let j = 0; j < (boss ? 2 : Math.min(2, rank)); j++) { const e = makeEnemyUnit(pick(FAM.units)); e.obj.position.set(cx + 2 * TILE, e.flying ? 1 : 0, tileZ(j ? 1 : -1)); list.push(e); }
     } else {
       const n = Math.min(4, 2 + Math.floor(floor.f / 4) + (Math.random() < 0.4 ? 1 : 0));
       for (let j = 0; j < n; j++) {
         const e = makeEnemyUnit(j === 0 ? FAM.units[0] : pick(FAM.units));
-        e.obj.position.set(cx + 2.4 + (j % 2) * 1.8, e.flying ? 1 : 0, -2.8 + j * (5.4 / Math.max(1, n - 1)));
+        const rows = [[-1, 1], [-1, 0, 1], [-2, -1, 1, 2]][Math.min(2, n - 2)] || [-2, -1, 1, 2];
+        e.obj.position.set(cx + (j % 2 ? 3 : 2) * TILE, e.flying ? 1 : 0, tileZ(rows[j] ?? 0));
         list.push(e);
       }
     }
+    list.forEach(e => e.home = e.obj.position.clone().setY(0));
     // Emerge from a purple portal
     list.forEach((e, i) => {
       const y0 = e.obj.position.y; e.obj.scale.setScalar(0.01);
@@ -968,14 +1041,14 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
       living().forEach(u => { u.hp = Math.min(u.max, u.hp + u.max * 0.08); u.mp = Math.min(u.mpMax, u.mp + 6); }); renderParty();
       if (rm.type === 'battle' || rm.type === 'guardian' || rm.type === 'elite') {
         const big = rm.type !== 'battle';
-        rm.circle.material.opacity = 0.5; rm.circle.material.color.set(big ? '#ff3b5c' : theme.accent);
+        rm.circle.material.opacity = 0.12; rm.circle.material.color.set(big ? '#ff3b5c' : theme.accent);
         const list = spawnGroup(cx, rm);
         say(big ? `${boss ? '👑' : '💀'} ${list[0].name} appears!` : `${FAM.name} ambush the party!`, 1.8); sfx('wave');
         if (rm.type === 'elite' && floor.eliteRank > 1) later(1.9, () => say(`Elite strengthened: HP ×${(1 + 0.5 * (floor.eliteRank - 1)).toFixed(1)}`, 1.6));
         await toBattlePositions(cx);
-        if (big) { await camTo(V(cx + 1.5, 2.6, 5.5), V(cx + 3.6, list[0].height * 0.6, -0.6), 0.6); shake = 0.4; await wait(0.9); const [cp, cl] = battleCam(cx); await camTo(cp, cl, 0.5); }
+        if (big) { await camTo(V(cx + 1.5, 2.6, 5.5), V(cx + 3.6, list[0].height * 0.6, -0.6), 0.6); shake = 0.4; await wait(0.9); const [cp, cl, fk] = battleCam(cx); await camTo(cp, cl, 0.5, fk); }
         const won = await battle(list, cx);
-        rm.circle.material.opacity = 0.18;
+        rm.circle.material.opacity = 0.18; clearGrid(); orderBox.innerHTML = '';
         if (!won) return finish('fail');
         rm.done = true; renderMap();
         say(big ? (boss ? 'Duchess Selvira is defeated!' : 'Elite defeated!') : 'Victory!', 1.6);
@@ -1178,8 +1251,8 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
       ctx.font = `900 ${Math.round(22 * sc)}px serif`; const tw = ctx.measureText(bannerTxt).width + 60;
       const gr = ctx.createLinearGradient(R.w / 2 - tw / 2, 0, R.w / 2 + tw / 2, 0);
       gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.2, 'rgba(0,0,0,0.7)'); gr.addColorStop(0.8, 'rgba(0,0,0,0.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = gr; ctx.fillRect(R.w / 2 - tw / 2, R.h * 0.2 - 24 * sc, tw, 36 * sc);
-      ctx.fillStyle = '#ffe9a8'; ctx.fillText(bannerTxt, R.w / 2, R.h * 0.2);
+      ctx.fillStyle = gr; ctx.fillRect(R.w / 2 - tw / 2, Math.max(R.h * 0.2, 100) - 24 * sc, tw, 36 * sc);
+      ctx.fillStyle = '#ffe9a8'; ctx.fillText(bannerTxt, R.w / 2, Math.max(R.h * 0.2, 100));
       ctx.globalAlpha = 1;
     }
   }
@@ -1212,13 +1285,15 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     const lead = heroes[0].obj.position; lantern.position.set(lead.x + 1, 2.6, lead.z + 1);
     key.position.set(lead.x + 4, 14, 10); key.target.position.set(lead.x + 3, 0, 0);
     rooms.forEach(r => { if (r.circle) r.circle.rotation.y += dt * 0.1; });
+    updateGrid(); placeCmd();
+    const showGates = cam.fk > 0.9; if (world.gates[0].visible !== showGates) world.gates.forEach(o => o.visible = showGates);
     shake = Math.max(0, shake - raw * 1.6); flashA = Math.max(0, flashA - raw * 1.8); bannerT = Math.max(0, bannerT - raw); bloomBoost = Math.max(0, bloomBoost - raw * 1.5);
     fit();
     camera.position.copy(cam.pos).add(V(rnd(-1, 1) * shake * 0.3, rnd(-1, 1) * shake * 0.3, 0));
     // punch zoom: snap in toward the impact, ease back out
     let z = 0;
     if (punchT < 0.4) { punchT += rf; z = punchT < 0.05 ? punchT / 0.05 : Math.max(0, 1 - (punchT - 0.05) / 0.35); z = z * z * (3 - 2 * z) * Math.min(1.6, punchPow); }
-    const baseFov = R.w / R.h < 1.3 ? 62 : 45;
+    const baseFov = (R.w / R.h < 1.3 ? 62 : 45) * cam.fk;
     camera.fov = baseFov * (1 - 0.14 * z); camera.updateProjectionMatrix();
     _look.copy(cam.look).lerp(punchAt, 0.25 * Math.min(1, z)); camera.lookAt(_look);
     const sil = silT > 0, inv = !sil && invT > 0;
