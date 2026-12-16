@@ -55,20 +55,82 @@ export function computeSynergies(heroes) {
   return out;
 }
 
+// Every monster has a unique trait (see MONSTER_TRAITS). `model` reuses another 3D model (optionally tinted).
 export const ENEMIES = {
-  webRunner:   { name: 'Web Runner',   hp: 30,  atk: 6,  speed: 52, physRes: 0,    magRes: 0,   r: 13, xp: 2, gold: 2 },
-  webBreaker:  { name: 'Web Breaker',  hp: 70,  atk: 16, speed: 34, physRes: 0.1,  magRes: 0,   r: 17, xp: 4, gold: 4, breaker: true },
-  hollowMail:  { name: 'Hollow Mail',       hp: 90,  atk: 12, speed: 28, physRes: 0.7,  magRes: 0,   r: 18, xp: 6, gold: 6 },
-  bogBat:      { name: 'Bog Bat',    hp: 22,  atk: 5,  speed: 80, physRes: 0,    magRes: 0.2, r: 13, xp: 3, gold: 2, flying: true },
-  bogGhoul:    { name: 'Bog Ghoul',        hp: 60,  atk: 10, speed: 30, physRes: 0.2,  magRes: 0,   r: 16, xp: 4, gold: 3 },
-  shadowWolf:  { name: 'Shadow Wolf', hp: 45,  atk: 12, speed: 95, physRes: 0,    magRes: 0.1, r: 16, xp: 5, gold: 4 },
-  mistWraith:  { name: 'Mist Wraith',       hp: 50,  atk: 9,  speed: 45, physRes: 0.6,  magRes: 0,   r: 16, xp: 6, gold: 5, flying: true },
+  // Spiders
+  webRunner:   { name: 'Web Runner',   hp: 30,  atk: 6,  speed: 52, physRes: 0,    magRes: 0,   r: 13, xp: 2, gold: 2, trait: 'swarm', family: 'spider' },
+  webBreaker:  { name: 'Web Breaker',  hp: 70,  atk: 16, speed: 34, physRes: 0.1,  magRes: 0,   r: 17, xp: 4, gold: 4, breaker: true, trait: 'web', family: 'spider' },
+  venomSpider: { name: 'Venom Spider', hp: 40,  atk: 9,  speed: 50, physRes: 0,    magRes: 0.1, r: 14, xp: 3, gold: 3, trait: 'venom', family: 'spider', model: 'webRunner', tint: '#8dff6a' },
+  // Goblins
+  goblin:      { name: 'Goblin Raider',  hp: 45, atk: 9,  speed: 60, physRes: 0.1, magRes: 0,   r: 14, xp: 3, gold: 4, trait: 'ambush', family: 'goblin' },
+  goblinBomber:{ name: 'Goblin Bomber',  hp: 35, atk: 10, speed: 70, physRes: 0,   magRes: 0,   r: 14, xp: 4, gold: 4, trait: 'explode', family: 'goblin', model: 'goblin', tint: '#ff8a5a' },
+  goblinShaman:{ name: 'Goblin Shaman',  hp: 50, atk: 6,  speed: 38, physRes: 0,   magRes: 0.3, r: 15, xp: 5, gold: 5, trait: 'mender', family: 'goblin', model: 'goblin', tint: '#b98aff' },
+  // Beasts
+  shadowWolf:  { name: 'Shadow Wolf', hp: 45,  atk: 12, speed: 95, physRes: 0,    magRes: 0.1, r: 16, xp: 5, gold: 4, trait: 'pack', family: 'beast' },
+  werewolf:    { name: 'Werewolf',    hp: 110, atk: 18, speed: 55, physRes: 0.2,  magRes: 0,   r: 19, xp: 7, gold: 6, trait: 'rage', family: 'beast' },
+  bogBat:      { name: 'Bog Bat',    hp: 22,  atk: 5,  speed: 80, physRes: 0,    magRes: 0.2, r: 13, xp: 3, gold: 2, flying: true, trait: 'flying', family: 'beast' },
+  // Undead & haunted
+  mistWraith:  { name: 'Mist Ghost',       hp: 50,  atk: 9,  speed: 45, physRes: 0.3,  magRes: 0,   r: 16, xp: 6, gold: 5, flying: true, trait: 'ethereal', family: 'undead' },
+  hollowMail:  { name: 'Living Armor',     hp: 90,  atk: 12, speed: 28, physRes: 0.7,  magRes: 0,   r: 18, xp: 6, gold: 6, trait: 'ironShell', family: 'undead' },
+  bogGhoul:    { name: 'Bog Ghoul',        hp: 60,  atk: 10, speed: 30, physRes: 0.2,  magRes: 0,   r: 16, xp: 4, gold: 3, trait: 'regen', family: 'undead' },
+  // Night court
+  vampire:     { name: 'Vampire',   hp: 90,  atk: 15, speed: 45, physRes: 0.2, magRes: 0.3, r: 17, xp: 8, gold: 7, trait: 'lifesteal', family: 'night' },
+  gargoyle:    { name: 'Gargoyle',  hp: 100, atk: 14, speed: 40, physRes: 0.4, magRes: 0.2, r: 18, xp: 8, gold: 7, flying: true, trait: 'stoneSkin', family: 'night' },
+  // Dragons
+  dragonkin:   { name: 'Dragonkin Warrior', hp: 140, atk: 20, speed: 32, physRes: 0.35, magRes: 0.2, r: 19, xp: 10, gold: 9, trait: 'breath', family: 'dragon' },
+  wyvern:      { name: 'Wyvern',     hp: 90,  atk: 18, speed: 85, physRes: 0.1, magRes: 0.2, r: 18, xp: 9, gold: 8, flying: true, trait: 'dive', family: 'dragon', model: 'mireWyvern', tint: '#c8ffb0' },
   // Bosses
-  ashwebQueen: { name: 'Ashweb Queen',   hp: 2400, atk: 45, speed: 18, physRes: 0.3, magRes: 0.3, r: 38, xp: 120, gold: 150, boss: true },
-  boneBishop:  { name: 'Bone Bishop',      hp: 2600, atk: 50, speed: 16, physRes: 0.2, magRes: 0.5, r: 38, xp: 150, gold: 200, boss: true },
-  runeGolem:   { name: 'Rune Golem',        hp: 4200, atk: 60, speed: 12, physRes: 0.8, magRes: 0,   r: 42, xp: 170, gold: 250, boss: true },
-  mireWyvern:  { name: 'Mire Wyvern',       hp: 3000, atk: 50, speed: 30, physRes: 0.2, magRes: 0.3, r: 40, xp: 160, gold: 250, boss: true, flying: true },
+  ashwebQueen: { name: 'Ashweb Queen',   hp: 2400, atk: 45, speed: 18, physRes: 0.3, magRes: 0.3, r: 38, xp: 120, gold: 150, boss: true, trait: 'brood', family: 'spider' },
+  goblinWarlord:{ name: 'Warchief Gnashgut', hp: 2600, atk: 48, speed: 20, physRes: 0.3, magRes: 0.2, r: 38, xp: 140, gold: 180, boss: true, trait: 'warcry', family: 'goblin', model: 'goblin', tint: '#ffd06a' },
+  werewolfAlpha:{ name: 'Greymane the Alpha', hp: 3200, atk: 55, speed: 26, physRes: 0.3, magRes: 0.2, r: 40, xp: 160, gold: 220, boss: true, trait: 'bloodMoon', family: 'beast', model: 'werewolf', tint: '#c9c9d6' },
+  boneBishop:  { name: 'Bone Bishop',      hp: 2600, atk: 50, speed: 16, physRes: 0.2, magRes: 0.5, r: 38, xp: 150, gold: 200, boss: true, trait: 'necro', family: 'undead' },
+  vampireCount:{ name: 'Lord Corvane, the Crimson Count', hp: 3600, atk: 60, speed: 20, physRes: 0.3, magRes: 0.5, r: 40, xp: 180, gold: 250, boss: true, trait: 'bloodLord', family: 'night', model: 'vampire', tint: '#ff9a9a' },
+  mireWyvern:  { name: 'Mire Wyvern',       hp: 3000, atk: 50, speed: 30, physRes: 0.2, magRes: 0.3, r: 40, xp: 160, gold: 250, boss: true, flying: true, trait: 'skyTyrant', family: 'dragon' },
+  runeGolem:   { name: 'Rune Golem',        hp: 4200, atk: 60, speed: 12, physRes: 0.8, magRes: 0,   r: 42, xp: 170, gold: 250, boss: true, trait: 'unstoppable', family: 'construct' },
 };
+
+export const MONSTER_TRAITS = {
+  swarm:      { name: 'Swarm',        desc: 'Stronger in numbers: +8% attack for every other spider on the field (max +50%).' },
+  web:        { name: 'Sticky Web',   desc: 'Breaks barricades. In the dungeon its web delays the target\'s next turn.' },
+  venom:      { name: 'Venom',        desc: 'Poisoned bites: wall hits deal +40%; heroes are poisoned for 3 turns.' },
+  ambush:     { name: 'Ambush',       desc: '25% chance to strike twice.' },
+  explode:    { name: 'Kamikaze',     desc: 'Blows itself up on contact for huge damage.' },
+  mender:     { name: 'Mender',       desc: 'Heals nearby monsters.' },
+  pack:       { name: 'Pack Hunter',  desc: '+25% speed and attack while 3+ wolves are alive.' },
+  rage:       { name: 'Blood Rage',   desc: 'Below half HP: +50% attack and speed.' },
+  flying:     { name: 'Flying',       desc: 'Knights cannot reach it; ignores barricades and traps.' },
+  ethereal:   { name: 'Ethereal',     desc: 'Flies; 35% of physical attacks pass straight through it.' },
+  ironShell:  { name: 'Iron Shell',   desc: 'Takes 70% less physical damage. Use magic!' },
+  regen:      { name: 'Rotting Regen', desc: 'Regenerates HP over time.' },
+  lifesteal:  { name: 'Lifesteal',    desc: 'Heals for 60% of the damage it deals.' },
+  stoneSkin:  { name: 'Stone Skin',   desc: 'Flies; turns to stone every few seconds and takes 85% less damage.' },
+  breath:     { name: 'Fire Breath',  desc: 'Attacks from range. In the dungeon it scorches two heroes at once.' },
+  dive:       { name: 'Dive Bomb',    desc: 'Flies very fast; its first strike deals double damage.' },
+  brood:      { name: 'Brood Mother', desc: 'BOSS: keeps hatching Web Runners.' },
+  warcry:     { name: 'War Cry',      desc: 'BOSS: every monster is +20% faster and stronger while it lives.' },
+  bloodMoon:  { name: 'Blood Moon',   desc: 'BOSS: regenerates, and goes into Blood Rage below half HP.' },
+  necro:      { name: 'Necromancy',   desc: 'BOSS: heals all monsters; in the dungeon it raises fallen ones.' },
+  bloodLord:  { name: 'Blood Lord',   desc: 'BOSS: lifesteal, and calls bats to its side.' },
+  skyTyrant:  { name: 'Sky Tyrant',   desc: 'BOSS: flies; fire breath scorches an area.' },
+  unstoppable:{ name: 'Unstoppable',  desc: 'BOSS: ignores slows, traps and barricades; -80% physical damage.' },
+};
+
+// Monster families. Each chapter of 5 stages belongs to one family, and the night expedition
+// fights the same family as the current stage (stage 1-5 = spiders, so the dungeon has spiders too).
+export const FAMILIES = {
+  spider:    { name: 'Ashweb Spiders', units: ['webRunner', 'webBreaker', 'venomSpider'], boss: 'ashwebQueen' },
+  goblin:    { name: 'Goblin Raiders', units: ['goblin', 'goblinBomber', 'goblinShaman'], boss: 'goblinWarlord' },
+  beast:     { name: 'Night Beasts',   units: ['shadowWolf', 'werewolf', 'bogBat'], boss: 'werewolfAlpha' },
+  undead:    { name: 'Restless Dead',  units: ['mistWraith', 'hollowMail', 'bogGhoul'], boss: 'boneBishop' },
+  night:     { name: 'Crimson Court',  units: ['vampire', 'gargoyle', 'bogBat'], boss: 'vampireCount' },
+  dragon:    { name: 'Dragon Brood',   units: ['dragonkin', 'wyvern'], boss: 'mireWyvern' },
+  construct: { name: 'Rune Vault',     units: ['gargoyle', 'hollowMail', 'dragonkin'], boss: 'runeGolem' },
+};
+const CHAPTERS = ['spider', 'goblin', 'beast', 'undead', 'night', 'dragon', 'construct'];
+export function familyOf(stage) {
+  const ch = Math.floor((Math.max(1, stage) - 1) / 5);
+  return CHAPTERS[ch % CHAPTERS.length];
+}
 
 // Dark events and blessings of the goddess Solenne
 export const DARK_EVENTS = [
@@ -96,48 +158,51 @@ export function stageDef(n) {
   const scale = Math.pow(1.16, n - 1);
   const spawns = [];
   const base = 14 + n * 3;
-  const add = (type, count, every) => spawns.push({ type, count: Math.round(count), every });
-  if (n === 1) { add('webRunner', base, 1.0); add('webBreaker', 4, 5); }
-  else if (n === 2) { add('webRunner', base, 0.9); add('hollowMail', 8, 3.5); }
-  else if (n === 3) { add('webRunner', base * 2, 0.45); add('webBreaker', 8, 3); }
-  else if (n === 4) { add('webRunner', base, 0.9); add('bogBat', 16, 1.6); }
-  else if (n === 5) { add('webRunner', base, 0.8); add('webBreaker', 6, 3); }
-  else if (n === 6) { add('bogGhoul', base, 0.9); add('webRunner', base / 2, 1.2); }
-  else if (n === 7) { add('shadowWolf', base / 1.5, 1.0); add('bogGhoul', base / 2, 1.5); }
-  else if (n === 8) { add('mistWraith', base / 2, 1.4); add('hollowMail', base / 3, 2.5); add('webRunner', base / 2, 1); }
-  else if (n === 9) { add('shadowWolf', base / 2, 1.1); add('bogBat', base / 2, 1.1); add('webBreaker', base / 4, 2.5); }
+  // tougher monsters come in smaller numbers
+  const add = (type, count, every, delay = 0) => { const f = Math.pow(30 / ENEMIES[type].hp, 0.6); spawns.push({ type, count: Math.max(1, Math.round(count * Math.min(1, f))), every: every / Math.min(1, Math.sqrt(f)), delay }); };
+  const fam = familyOf(n), F = FAMILIES[fam], ch = Math.floor((n - 1) / 5), k = (n - 1) % 5;
+  // From chapter 8 on, a second family joins the first one
+  const fam2 = ch >= 7 ? CHAPTERS[(ch + 3) % CHAPTERS.length] : null;
+  const units = [...F.units];
+  const main = units[0];
+  if (n === 1) spawns.push({ type: 'webRunner', count: base, every: 1.0 }, { type: 'webBreaker', count: 4, every: 5 });
   else {
-    const pool = ['webRunner', 'webBreaker', 'hollowMail', 'bogBat', 'bogGhoul', 'shadowWolf', 'mistWraith'];
-    for (const t of pool) add(t, base / (t === 'webRunner' ? 1.5 : 4), t === 'webRunner' ? 0.8 : 2.6);
+    add(main, base * (k === 2 ? 1.6 : 1), k === 2 ? 0.55 : 0.9);
+    units.slice(1).forEach((t, i) => { if (k >= i) add(t, base / (3 + i), 2.2 + i * 0.6, 4 + i * 3); });
+    if (fam2) FAMILIES[fam2].units.forEach(t => add(t, base / 5, 2.8, 6));
   }
   let bossName = null;
   if (boss) {
-    const bosses = ['ashwebQueen', 'boneBishop', 'runeGolem', 'mireWyvern'];
-    const b = bosses[(n / 5 - 1) % bosses.length];
+    const b = F.boss;
     bossName = ENEMIES[b].name;
     spawns.push({ type: b, count: 1, delay: 12 });
   }
-  const names = { 1: 'First Wave', 2: 'The Walking Armor', 3: 'Sea of Spiders', 4: 'Wings over the Bog', 5: 'Tidal Surge: Return of the Queen',
-    6: 'Rise of the Bog Ghouls', 7: 'Howls in the Mist', 8: 'Ghosts and Steel', 9: 'Lightning Raid', 10: 'Tidal Surge: The Bone Bishop' };
-  const tips = { 2: 'Hollow Mail is immune to physical attacks. Use Mages (magic) or the Pit Trap!',
-    3: 'A huge horde. Place wooden barricades to funnel them into a killzone!',
-    4: 'Bog Bats fly: Knights cannot hit them, and traps and barricades do nothing.',
-    7: 'Shadow Wolves are very fast. Slow them with the Pit Trap.',
-    8: 'Mist Wraiths fly and resist physical attacks. You need Mages.' };
+  const names = { 1: 'First Wave', 2: 'Webs in the Grass', 3: 'Sea of Spiders', 4: 'Venom Fangs', 5: 'Tidal Surge: Return of the Queen',
+    6: 'Goblin Raiders', 7: 'Fire in the Fields', 8: 'Shamans in the Dark', 9: 'Goblin Horde', 10: 'Tidal Surge: Warchief Gnashgut',
+    11: 'Howls in the Mist', 12: 'The Full Moon', 13: 'Wolf Pack', 14: 'Bat Swarm', 16: 'Restless Dead', 17: 'The Walking Armor',
+    18: 'Ghosts and Steel', 21: 'Crimson Night', 22: 'Stone Wings', 26: 'Dragon Smoke', 27: 'Wyvern Raid' };
+  const intro = units.map(t => `${ENEMIES[t].name} — ${MONSTER_TRAITS[ENEMIES[t].trait].name}: ${MONSTER_TRAITS[ENEMIES[t].trait].desc}`);
   return {
-    n, boss, scale, spawns, bossName,
-    name: `Stage ${n} — ${names[n] || (boss ? 'Tidal Surge: ' + bossName : 'Defense of Thornegate')}`,
-    intro: boss ? `BOSS STAGE (Tidal Surge)! ${bossName} leads the legion.` : tips[n] || 'Hold off every wave.',
+    n, boss, scale, spawns, bossName, family: fam,
+    name: `Stage ${n} — ${names[n] || (boss ? 'Tidal Surge: ' + bossName : `${F.name} at Thornegate`)}`,
+    intro: (boss ? `BOSS STAGE (Tidal Surge)! ${bossName} (${MONSTER_TRAITS[ENEMIES[F.boss].trait].desc.replace('BOSS: ', '')}) leads the ${F.name}.` : `Enemy: ${F.name}.`)
+      + `<br><small>${intro.join('<br>')}</small>`,
   };
 }
 export const MAX_STAGE = 50;
 
-// Dungeon under the Gloomwater Lake (expedition at night between waves)
-export const DUNGEON_FLOORS = 10;
+// Dungeon under the Dark Lake (expedition at night between waves). 20 floors:
+// an elite every 5 floors (stronger each time), the hidden town of Lanternrest on B10, Duchess Selvira on B20.
+export const DUNGEON_FLOORS = 20;
+export const TOWN_FLOOR = 10;
+export const TOWN_NAME = 'Lanternrest';
 export function floorDef(f) {
   const names = ['Mossy Gate', 'Root Tunnel', 'Sunken Hall', 'Ghost Market', 'Upside-down Tower',
-                 'Rusted Chapel', 'Coral Garden', 'Current Prison', 'Mirefall Palace', 'Selvira\'s Throne'];
-  return { f, name: `Floor B${f} — ${names[f - 1]}`, power: Math.round(70 * Math.pow(1.3, f - 1)), boss: f === DUNGEON_FLOORS };
+                 'Rusted Chapel', 'Coral Garden', 'Current Prison', 'Drowned Library', 'Lanternrest',
+                 'Glowworm Caves', 'Bone Bridge', 'Flooded Barracks', 'Crystal Throat', 'Hall of Statues',
+                 'Weeping Stair', 'Mirror Lake', 'Mirefall Gate', 'Mirefall Palace', 'Selvira\'s Throne'];
+  const town = f === TOWN_FLOOR, boss = f === DUNGEON_FLOORS, elite = !boss && !town && f % 5 === 0;
+  return { f, name: `Floor B${f} — ${names[f - 1]}`, power: Math.round(70 * Math.pow(1.22, f - 1)), boss, elite, town, eliteRank: Math.floor(f / 5) };
 }
 
 // Starting roster

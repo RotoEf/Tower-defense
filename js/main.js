@@ -1,4 +1,4 @@
-import { JOBS, PICKABLE_JOBS, RARITY_COLOR, COMMANDER_TRAITS, computeSynergies, stageDef, floorDef, DUNGEON_FLOORS,
+import { JOBS, PICKABLE_JOBS, RARITY_COLOR, COMMANDER_TRAITS, computeSynergies, stageDef, floorDef, DUNGEON_FLOORS, familyOf, FAMILIES, TOWN_FLOOR, TOWN_NAME,
          DARK_EVENTS, BLESSINGS, STORY, MAX_STAGE, CLASS_UP_LEVELS } from './data.js';
 import { newGame, save, load, clearSave, heroStats, heroPower, jobTitle, addXp, xpToNext, needsJob, canClassUp,
          mergeBoxes, openBox, MERGE_RULES, makeHero } from './state.js';
@@ -507,17 +507,23 @@ async function afterBattle(sd, wall, res) {
 async function nightExpedition(test) {
   const e = party('exp').slice(0, EXP_MAX);
   if (state.floor > DUNGEON_FLOORS || !e.length) return;
-  const fd = floorDef(state.floor);
+  const fd = floorDef(state.floor), family = familyOf(state.stage);
   if (!test) {
-    const go = await modal(`<h3>🌙 Night falls</h3><p>The expedition party (${e.map(x => esc(x.name)).join(', ')}) can descend into <b>${fd.name}</b>${fd.boss ? ' — Duchess Selvira waits on her throne!' : ''}.</p>
-      <p class="sub">Party power ${expPower(e)} · recommended ${fd.power}. Fight turn-based battles room by room, open chests, and defeat the floor guardian. You can retreat after any room.</p>`,
+    const what = fd.boss ? ' — Duchess Selvira waits on her throne!' : fd.town ? ` — the hidden town of ${TOWN_NAME} lies beyond. Your heroes can rest there.` : fd.elite ? ' — an ELITE monster guards this floor!' : '';
+    const go = await modal(`<h3>🌙 Night falls</h3><p>The expedition party (${e.map(x => esc(x.name)).join(', ')}) can descend into <b>${fd.name}</b>${what}</p>
+      <p>Monsters tonight: <b>${FAMILIES[family].name}</b> (the same kind attacking the wall).</p>
+      <p class="sub">Party power ${expPower(e)} · recommended ${fd.power}. Turn-based battles room by room; every fight drops a supply crate with a lucky box. You can retreat after any room.</p>`,
       [['🗝 Enter the dungeon', 'go', 'gold'], ['Rest tonight', 'skip']]);
     if (go !== 'go') return;
   }
   show('dungeon');
-  const res = await new Promise(r => runDungeon({ container: $('#dstage'), ui: $('#dungeon'), party: e, floor: fd, onEnd: r }));
-  const f = fd.f, out = [];
+  const res = await new Promise(r => runDungeon({ container: $('#dstage'), ui: $('#dungeon'), party: e, floor: fd, family, onEnd: r }));
+  const f = fd.f, out = [], L = res.loot || { items: [], ore: 0, crystal: 0, boxes: [] };
   state.gold += res.gold;
+  // Lucky boxes are always kept (equipment and materials too)
+  L.items.forEach(id => state.inventory.push(makeItem(id)));
+  state.materials.ore += L.ore; state.materials.crystal += L.crystal;
+  const boxLine = L.boxes.length ? `🎁 Lucky boxes (${L.boxes.length}): ${L.boxes.join(', ')}.` : '';
   if (res.result === 'clear') {
     state.floor++;
     const xp = 30 + f * 15; e.forEach(x => addXp(x, xp));
@@ -526,26 +532,33 @@ async function nightExpedition(test) {
     state.boxes.R += 1; if (f % 3 === 0) state.boxes.SR += 1;
     out.push(`<h3>🗝 ${fd.name} cleared!</h3>`, `Party +${xp} XP. 💎 ${small} Small + ${large} Large Magic Stones, 💰 ${res.gold} gold, 1 R box${f % 3 === 0 ? ' + 1 SR box' : ''}.`);
     if (fd.boss) out.push('<b>Duchess Selvira is defeated!</b>');
+    if (fd.town) { state.heroes.forEach(x => x.injured = 0); out.push(`🏮 <b>${TOWN_NAME}</b> found! The survivors there shelter your party: every injured hero in Thornegate is healed too. From now on, a failed expedition deeper than B${TOWN_FLOOR} only injures heroes for 1 stage.`); }
   } else if (res.result === 'retreat') {
     const xp = 10 + f * 5; e.forEach(x => addXp(x, xp));
     state.stones.small += res.stones.small; state.stones.large += res.stones.large;
     out.push('<h3>↩ The party retreats safely</h3>', `Party +${xp} XP. Loot kept: 💎 ${res.stones.small} Small + ${res.stones.large} Large Magic Stones, 💰 ${res.gold} gold. The floor must be tried again.`);
   } else {
     const small = Math.ceil(res.stones.small / 2); state.stones.small += small;
-    e.forEach(x => { x.injured = 2; addXp(x, 10); });
-    out.push('<h3>☠ The expedition failed</h3>', `The party escapes with ${small} Small Magic Stones, but everyone is injured: out for 2 stages (heal them at the Church).`);
+    const inj = f > TOWN_FLOOR ? 1 : 2;
+    e.forEach(x => { x.injured = inj; addXp(x, 10); });
+    out.push('<h3>☠ The expedition failed</h3>', `The party escapes with ${small} Small Magic Stones, but everyone is injured: out for ${inj} stage${inj > 1 ? 's' : ''}${f > TOWN_FLOOR ? ` (patched up in ${TOWN_NAME})` : ''} (heal them at the Church).`);
   }
+  if (boxLine) out.splice(2, 0, boxLine);
   await modal(out.map(l => l.startsWith('<') ? l : `<p>${l}</p>`).join(''), [['Back to HQ']]);
 }
 
 // Dev shortcut: ?dungeon=3 starts a test expedition on that floor with the starting party
 async function testDungeon(f) {
   state = newGame(); state.floor = Math.min(DUNGEON_FLOORS, Math.max(1, f));
-  const lv = Number(new URLSearchParams(location.search).get('lv')) || 1 + (f - 1) * 4;
-  state.heroes.forEach((x, i) => { x.level = Math.max(x.level, lv); x.assign = i < EXP_MAX ? 'exp' : 'wall'; if (x.job === 'recruit' && lv >= 5) x.job = 'knight'; });
+  const q = new URLSearchParams(location.search), lv = Math.min(60, Number(q.get('lv')) || 1 + (f - 1) * 3);
+  state.stage = Number(q.get('stage')) || 1;
+  state.heroes.forEach((x, i) => { x.level = Math.max(x.level, lv); x.assign = i < EXP_MAX ? 'exp' : 'wall'; if (x.job === 'recruit' && lv >= 5) x.job = 'knight';
+    if (x.job !== 'recruit') x.tier = lv >= 50 ? 3 : lv >= 35 ? 2 : lv >= 20 ? 1 : 0; });
   await nightExpedition(true); title();
 }
 
 preloadArt();
 const dq = new URLSearchParams(location.search).get('dungeon');
-if (dq) testDungeon(Number(dq)); else title();
+const tq = new URLSearchParams(location.search).get('td');
+// Dev shortcut: ?td=12 jumps straight into the wall battle of that stage
+if (dq) testDungeon(Number(dq)); else if (tq) { state = newGame(); state.stage = Number(tq); state.heroes.forEach(x => { x.level = Math.min(60, 1 + state.stage); if (x.job === 'recruit') x.job = 'knight'; }); battle(stageDef(state.stage), null, null); } else title();

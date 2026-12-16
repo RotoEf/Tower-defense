@@ -12,7 +12,8 @@ import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/jsm/postprocessing/OutputPass.js';
-import { ENEMIES, JOBS, RARITY_COLOR } from './data.js';
+import { ENEMIES, JOBS, RARITY_COLOR, FAMILIES, MONSTER_TRAITS, TOWN_NAME } from './data.js';
+import { ITEMS, ITEM_TIERS } from './economy.js';
 import { heroStats } from './state.js';
 import { HEROES } from './heroes.js';
 import { attackFx, ultFx } from './fx.js';
@@ -39,18 +40,8 @@ const THEMES = [
   { fog: '#0a1418', floor: '#40585e', wall: '#3a5058', light: '#bff4ff', accent: '#4fe0ff' }, // Mirefall Palace
   { fog: '#06080f', floor: '#30384a', wall: '#2c3244', light: '#8f7bff', accent: '#4fe0ff' }, // Selvira's Throne
 ];
-const POOLS = [
-  ['webRunner', 'webBreaker'], ['webRunner', 'bogBat', 'webBreaker'], ['hollowMail', 'bogGhoul', 'webRunner'], ['bogGhoul', 'mistWraith', 'bogBat'],
-  ['shadowWolf', 'bogGhoul', 'webBreaker'], ['hollowMail', 'mistWraith', 'shadowWolf'], ['bogGhoul', 'shadowWolf', 'bogBat', 'webBreaker'],
-  ['mistWraith', 'hollowMail', 'shadowWolf'], ['shadowWolf', 'mistWraith', 'hollowMail', 'bogGhoul'], ['mistWraith', 'hollowMail', 'shadowWolf'],
-];
-const GUARDIANS = [
-  ['webBreaker', 'Brood Warden'], ['bogGhoul', 'Root Glutton'], ['ashwebQueen', 'Ashweb Matriarch'], ['hollowMail', 'Hollow Marshal'],
-  ['boneBishop', 'Bone Bishop'], ['shadowWolf', 'Alpha of the Mist'], ['mireWyvern', 'Mire Wyvern'], ['runeGolem', 'Prison Rune Golem'],
-  ['mistWraith', 'Wraith Chancellor'], ['selvira', 'Duchess Selvira'],
-];
-const SELVIRA = { name: 'Duchess Selvira', hp: 0, atk: 0, physRes: 0.3, magRes: 0.3, r: 40, boss: true };
-const MODEL_IDS = new Set(['webRunner', 'webBreaker', 'hollowMail', 'bogBat', 'bogGhoul', 'shadowWolf', 'mistWraith', 'ashwebQueen',
+const SELVIRA = { name: 'Duchess Selvira', hp: 0, atk: 0, physRes: 0.3, magRes: 0.3, r: 40, boss: true, trait: 'tide' };
+const MODEL_IDS = new Set(['gargoyle', 'werewolf', 'goblin', 'vampire', 'dragonkin', 'webRunner', 'webBreaker', 'hollowMail', 'bogBat', 'bogGhoul', 'shadowWolf', 'mistWraith', 'ashwebQueen',
   'boneBishop', 'runeGolem', 'mireWyvern', 'selvira']);
 // Job skills (cost MP)
 const SKILLS = {
@@ -79,6 +70,7 @@ function prepModel(root) {
   return g;
 }
 const loadGLB = (key, url, fn) => cache[key] || (cache[key] = new Promise(res => loader.load(url, g => res(fn(g)), undefined, () => res(null))));
+function tintModel(m, tint) { if (!tint) return m; const c = new THREE.Color(tint); m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.copy(c); } }); return m; }
 const loadModel = id => MODEL_IDS.has(id) ? loadGLB(id, `assets/models/${id}.glb`, g => prepModel(g.scene)) : Promise.resolve(null);
 const loadRig = id => loadGLB('rig:' + id, `assets/models/${id}_rig.glb`, g => ({ tpl: prepModel(g.scene), attack: g.animations[0] }));
 const loadShared = () => loadGLB('shared', 'assets/models/anim_shared.glb', g => Object.fromEntries(g.animations.map(a => [a.name, a])));
@@ -126,6 +118,7 @@ function mesh(geo, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat
 
 // ---------- renderer ----------
 let R = null;
+const FXSLOW = Number(new URLSearchParams(location.search).get('fxslow')) || 1;
 function ensureRenderer(container) {
   if (R && R.container === container) return R;
   const canvas = container.querySelector('#dfield'), overlay = container.querySelector('#doverlay');
@@ -238,13 +231,64 @@ function buildFountain(accent) {
   return g;
 }
 
+// Lanternrest: a hidden town of survivors inside the dungeon (B10)
+function buildTown() {
+  const g = new THREE.Group();
+  const walls = ['#b9a27c', '#a8916c', '#c9b48e', '#9c8462'], roofs = ['#6a3a2a', '#4f3c30', '#7a4a2c'];
+  const roofG = new THREE.ConeGeometry(1.6, 1.3, 4); roofG.rotateY(Math.PI / 4);
+  for (let i = 0; i < 6; i++) {
+    const x = -7 + i * 3 + rnd(-0.3, 0.3), z = -4 + (i % 2) * 0.6, hgt = 1.8 + Math.random() * 1.2;
+    g.add(mesh(new THREE.BoxGeometry(2.2, hgt, 1.8), lam(walls[i % 4]), x, hgt / 2, z));
+    g.add(mesh(roofG, lam(roofs[i % 3]), x, hgt + 0.65, z));
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ color: '#ffcf6b' })); win.position.set(x + 0.4, hgt * 0.55, z + 0.91); g.add(win);
+  }
+  // Lantern strings
+  for (let i = 0; i < 14; i++) {
+    const l = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: i % 3 ? '#ffb347' : '#ff7a5a', blending: THREE.AdditiveBlending, depthWrite: false }));
+    l.position.set(-8 + i * 1.3, 3.6 + Math.sin(i) * 0.3, -2.6); l.scale.setScalar(0.7); l.name = 'lantern'; g.add(l);
+    g.add(mesh(new THREE.BoxGeometry(0.18, 0.26, 0.18), lam('#c0502a'), -8 + i * 1.3, 3.6 + Math.sin(i) * 0.3, -2.6));
+  }
+  // Inn with a sign, a well and a campfire
+  g.add(mesh(new THREE.BoxGeometry(3.6, 2.8, 2.2), lam('#8a6a48'), 3.5, 1.4, -1.8));
+  g.add(mesh(new THREE.ConeGeometry(2.6, 1.4, 4).rotateY(Math.PI / 4), lam('#5a2e22'), 3.5, 3.5, -1.8));
+  const sign = mesh(new THREE.BoxGeometry(1.4, 0.5, 0.08), lam('#d9b44a'), 3.5, 2.2, -0.66); g.add(sign);
+  g.add(mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.7, 12), lam('#8c8a96'), -1, 0.35, 1.4));
+  const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: '#ff9a3d', blending: THREE.AdditiveBlending, depthWrite: false }));
+  fire.position.set(1, 0.6, 1.2); fire.scale.setScalar(1.4); fire.name = 'lantern'; g.add(fire);
+  const l = new THREE.PointLight('#ffb060', 45, 18, 1.4); l.position.set(0, 4, 0); g.add(l);
+  return g;
+}
+function buildCrate() {
+  const g = new THREE.Group(), wood = lam('#9a6a3a'), band = lam('#5a5a62');
+  g.add(mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), wood, 0, 0.45, 0));
+  for (const y of [0.15, 0.75]) g.add(mesh(new THREE.BoxGeometry(0.94, 0.08, 0.94), band, 0, y, 0));
+  const lid = mesh(new THREE.BoxGeometry(0.96, 0.12, 0.96), wood, 0, 0.96, 0); lid.name = 'lid'; g.add(lid);
+  return g;
+}
+// One lucky box: equipment, magic stones, gold or materials (better on deeper floors)
+function rollLucky(f) {
+  const r = Math.random();
+  if (r < 0.3) return Math.random() < 0.15 + f * 0.02 ? { kind: 'stones', large: 1 + Math.floor(f / 8), label: `${1 + Math.floor(f / 8)} Large Magic Stone`, color: '#c77dff', great: true }
+    : { kind: 'stones', small: 4 + f * 2, label: `${4 + f * 2} Small Magic Stones`, color: '#c77dff' };
+  if (r < 0.5) { const g = Math.round((30 + f * 15) * rnd(0.8, 1.3)); return { kind: 'gold', gold: g, label: `${g} Gold`, color: '#ffd84f' }; }
+  if (r < 0.65) return Math.random() < 0.3 ? { kind: 'mat', crystal: 1, label: '1 Rune Crystal', color: '#7fe6ff' } : { kind: 'mat', ore: 2 + Math.floor(f / 3), label: `${2 + Math.floor(f / 3)} Iron Ore`, color: '#c0c0c8' };
+  const w = { basic: Math.max(0, 6 - f), medium: 5, rare: f >= 3 ? 2 + f * 0.3 : 0, epic: f >= 8 ? 0.4 + f * 0.08 : 0 };
+  let x = Math.random() * Object.values(w).reduce((a, b) => a + b, 0), tier = 'basic';
+  for (const [t, v] of Object.entries(w)) { if (x < v) { tier = t; break; } x -= v; }
+  const ids = Object.keys(ITEMS).filter(k => ITEMS[k].tier === tier && !ITEMS[k].exclusive);
+  const id = pick(ids);
+  return { kind: 'item', id, label: `${ITEMS[id].name} (${ITEM_TIERS[tier].name})`, color: ITEM_TIERS[tier].color, great: tier === 'rare' || tier === 'epic' };
+}
+
 // =====================================================================================
-export function runDungeon({ container, ui, party, floor, onEnd }) {
+export function runDungeon({ container, ui, party, floor, family = 'spider', onEnd }) {
   ensureRenderer(container); fit();
   const scene = new THREE.Scene(), camera = R.camera;
-  const theme = THEMES[(floor.f - 1) % THEMES.length];
+  const theme = floor.town ? { fog: '#1a120a', floor: '#6a5a46', wall: '#5a4a3a', light: '#ffb060', accent: '#ffcf6b' } : THEMES[(floor.f - 1) % THEMES.length];
+  const FAM = FAMILIES[family] || FAMILIES.spider;
   scene.background = new THREE.Color(theme.fog); scene.fog = new THREE.Fog(theme.fog, 14, 38);
   const hemi = new THREE.HemisphereLight('#b8c4ff', '#2a2030', 0.7); scene.add(hemi);
+  const crateLight = new THREE.PointLight('#ffffff', 0, 8, 1.6); scene.add(crateLight); // kept in the scene so opening a crate never recompiles shaders
   const key = new THREE.DirectionalLight('#dfe6ff', 0.9); key.position.set(4, 14, 10); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -12, right: 12, top: 10, bottom: -10, near: 1, far: 40 });
   scene.add(key, key.target);
@@ -260,23 +304,41 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
 
   // ----- floor layout -----
   const boss = floor.boss;
-  const plan = floor.f <= 2 ? ['battle', 'chest', 'battle', 'guardian'] : ['battle', 'chest', 'battle', 'fountain', 'battle', 'guardian'];
-  if (boss) plan.splice(plan.length - 1, 0, 'fountain');
+  const plan = floor.town ? ['battle', 'town'] : boss ? ['battle', 'battle', 'fountain', 'battle', 'fountain', 'guardian']
+    : floor.elite ? ['battle', 'battle', 'fountain', 'battle', 'elite'] : floor.f <= 2 ? ['battle', 'battle', 'battle'] : ['battle', 'battle', 'fountain', 'battle', 'battle'];
   const rooms = plan.map(type => ({ type, done: false }));
   const world = buildDungeon(scene, rooms, theme);
   rooms.forEach((rm, i) => {
     const cx = i * GAP;
     if (rm.type === 'chest') { rm.obj = buildChest(); rm.obj.position.set(cx + 1.5, 0, -1.5); rm.obj.rotation.y = -0.3; scene.add(rm.obj); }
     if (rm.type === 'fountain') { rm.obj = buildFountain(theme.accent); rm.obj.position.set(cx + 1.5, 0, -2.2); scene.add(rm.obj); }
+    if (rm.type === 'town') { rm.obj = buildTown(); rm.obj.position.set(cx + 2, 0, 0); scene.add(rm.obj); }
   });
 
   // ----- state -----
-  const m = Math.pow(1.32, floor.f - 1);
+  const m = Math.pow(1.32, Math.min(floor.f, 10) - 1) * Math.pow(1.16, Math.max(0, floor.f - 10));
   let speed = Number(new URLSearchParams(location.search).get('speed')) || 1; if (speed > 3) speed = 3;
   let auto = false, ended = false, time = 0, last = performance.now(), slow = 1;
   let gold = 0, stones = { small: 0, large: 0 }, kills = 0, roomIdx = -1;
+  const loot = { items: [], ore: 0, crystal: 0, boxes: [] };
   let phase = 'explore';      // explore | battle | choice | end
   let shake = 0, flashA = 0, flashC = '#fff', dimA = 0, bannerTxt = '', bannerT = 0, bloomBoost = 0;
+  // melee impact frames (real-time seconds, not scaled by game speed)
+  let hitStop = 0, silT = 0, invT = 0, punchT = 9, punchPow = 0;
+  const punchAt = new THREE.Vector3(), bursts = [], silObjs = [];
+  const SIL = new THREE.MeshBasicMaterial({ color: '#000000' }), WHITE = new THREE.Color('#ffffff');
+  // 1 freeze · 2 black silhouettes on white · 3 invert · 4 burst lines · 5 punch zoom + shake · 6 (caller) reaction + damage number
+  function impact(a, t, pow = 1, color = '#ffffff') {
+    hitStop = Math.max(hitStop, 0.07 + 0.05 * pow);
+    silT = 0.045 * pow + 0.02; invT = silT + 0.05;
+    for (const o of [a?.obj, t?.obj]) if (o) { o.traverse(c => c.layers.enable(1)); silObjs.push(o); }
+    const p = t.pos().add(V(0, t.height * 0.55, 0));
+    const rays = []; for (let i = 0; i < 14 + pow * 6; i++) rays.push([Math.random() * Math.PI * 2, rnd(0.5, 1.2), rnd(2, 5)]);
+    bursts.push({ p, t: 0, dur: 0.22 + 0.08 * pow, rays, color, pow });
+    punchAt.copy(p); punchT = 0; punchPow = pow;
+    shake = Math.max(shake, 0.25 + 0.15 * pow);
+    t.kb = 0.45 * pow;
+  }
   const tasks = [], parts = [], texts = [];
   let enemies = [], turn = null, target = null, cmdResolve = null, rally = 0;
   const cam = { pos: new THREE.Vector3(-8, 4.5, 9.5), look: new THREE.Vector3(-6, 1, -0.5) };
@@ -446,20 +508,23 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
   function makeEnemyUnit(type, guardian, name) {
     const d = type === 'selvira' ? SELVIRA : ENEMIES[type];
     const big = !!guardian;
-    const hp = (big ? (boss ? 520 : 300) * m : d.hp * 1.4 * m) * 1.3;
-    const atk = (big ? (boss ? 22 : 17) * m : (6 + d.atk * 0.6) * m) * 1.9;
+    const rank = Math.max(1, floor.eliteRank || 1), str = big && !boss ? 1 + 0.5 * (rank - 1) : 1;
+    // Tougher monster types (more base HP/attack) stay tougher in the dungeon too
+    const hpK = big ? 1 : Math.pow(d.hp / 50, 0.5), atkK = big ? 1 : Math.pow(Math.max(5, d.atk) / 10, 0.5);
+    const hp = (big ? (boss ? 520 : 300) * m * str : 60 * hpK * m) * 1.3;
+    const atk = (big ? (boss ? 22 : 17) * m * (1 + 0.25 * (rank - 1)) : 11 * atkK * m) * 1.9;
     let height = Math.min(1.5, d.r * 0.1); if (big) height = d.boss ? Math.min(3.4, d.r * 0.12) : Math.min(2.8, d.r * 0.2);
     const u = { kind: 'enemy', type, d, name: name || d.name, alive: true, max: Math.round(hp), atk, height, guardian: big,
       spd: 6 + (d.speed || 20) / 12 + rnd(0, 1.5), physRes: (d.physRes || 0) * 0.65, magRes: (d.magRes || 0) * 0.65, flying: !!d.flying,
-      obj: new THREE.Group(), turns: 0 };
+      obj: new THREE.Group(), turns: 0, trait: d.trait, first: true };
     u.hp = u.max; u.pos = () => u.obj.position.clone().setY(0);
     const body = new THREE.Group(); body.name = 'body'; u.obj.add(body);
     const shadow = new THREE.Mesh(GEO.disc, new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false })); shadow.scale.setScalar(height * 0.35); shadow.position.y = 0.02; u.obj.add(shadow);
-    loadModel(type).then(t => {
+    loadModel(d.model || type).then(t => {
       if (!t) { body.add(mesh(new THREE.DodecahedronGeometry(height / 2), lam('#3a2f40'), 0, height / 2, 0)); return; }
-      const mm = t.clone(); mm.scale.multiplyScalar(height); mm.rotation.y = -Math.PI / 2 + 0.35; body.add(mm);
+      const mm = tintModel(t.clone(), d.tint); mm.scale.multiplyScalar(height); mm.rotation.y = -Math.PI / 2 + 0.35; body.add(mm);
     });
-    if (big) { const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: boss ? '#4fe0ff' : '#ff3b5c', blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 })); aura.scale.setScalar(height * 1.6); aura.position.y = height * 0.5; aura.name = 'aura'; u.obj.add(aura); }
+    if (big) { const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: boss ? '#4fe0ff' : '#ffb020', blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 })); aura.scale.setScalar(height * 1.6); aura.position.y = height * 0.5; aura.name = 'aura'; u.obj.add(aura); }
     dyn.add(u.obj);
     return u;
   }
@@ -481,25 +546,28 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
   function floatText(p, txt, color, big) { texts.push({ p: p.clone(), txt, color, t: 1.0, big }); }
 
   // ----- damage -----
-  function dealDamage(src, t, mult, magic) {
+  function dealDamage(src, t, mult, magic, heavy) {
     if (!t.alive) return 0;
+    if (t.trait === 'ethereal' && !magic && Math.random() < 0.35) { floatText(t.pos().add(V(0, t.height + 0.3, 0)), 'MISS', '#aab0c0', false); return 0; }
     const crit = Math.random() < 0.12;
     const res = magic ? t.magRes : t.physRes;
     const atkMult = src.kind === 'hero' && rally > 0 ? 1.3 : 1;
-    let dmg = src.atk * mult * atkMult * rnd(0.9, 1.1) * (1 - res) * (crit ? 1.6 : 1);
+    const trait = (t.stone ? 0.2 : 1) * (t.flying && src.melee && mult <= 2 ? 0.6 : 1);
+    let dmg = src.atk * mult * atkMult * trait * rnd(0.9, 1.1) * (1 - res) * (crit ? 1.6 : 1);
     dmg = Math.max(1, Math.round(dmg));
     t.hp -= dmg; t.hitT = 0.25;
-    floatText(t.pos().add(V(0, t.height + 0.3, 0)), crit ? `${dmg}!` : `${dmg}`, crit ? '#ffe14f' : '#ffffff', crit || mult > 2);
+    floatText(t.pos().add(V(0, t.height + 0.3, 0)), crit ? `${dmg}!` : `${dmg}`, crit ? '#ffe14f' : '#ffffff', crit || mult > 2 || heavy);
     if (src.kind === 'hero') src.ult = Math.min(ULT_MAX, src.ult + (mult > 2 ? 0 : 6));
     if (t.hp <= 0) killEnemy(t);
     return dmg;
   }
   function hurtHero(src, u, mult) {
     if (!u.alive) return;
-    let dmg = src.atk * mult * rnd(0.9, 1.1) * 60 / (60 + u.s.def);
+    let dmg = src.atk * (src.mAtk || 1) * mult * rnd(0.9, 1.1) * 60 / (60 + u.s.def);
     if (u.guard) dmg *= 0.45;
     dmg = Math.max(1, Math.round(dmg));
     u.hp -= dmg; u.hitT = 0.25; u.ult = Math.min(ULT_MAX, u.ult + 12);
+    if (src.trait === 'lifesteal' || src.trait === 'bloodLord') { src.hp = Math.min(src.max, src.hp + dmg * 0.6); spark(src.pos().add(V(0, src.height * 0.6, 0)), '#ff2040', 6, 1.5, 0.3, 0.6, 2, 1); }
     floatText(u.pos().add(V(0, 2.1, 0)), `${dmg}`, '#ff6b6b', false);
     spark(u.pos().add(V(0, 1, 0)), '#ff5a3d', 8, 3, 0.3, 0.4);
     if (u.hp <= 0) {
@@ -537,7 +605,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       await tween(0.22, k => u.obj.position.lerpVectors(home, dest, ease(k)));
       const hit = animate(u, 'attack', 0.55); await wait(hit);
       playFxItemList(u.atkFx, u.obj.position, [t], 0.5, 0.05); sfx(u.h.job === 'knight' && u.hd?.weapon?.match(/spear|lance|halberd|pitchfork/i) ? 'thrust' : 'slash');
-      dealDamage(u, t, 1, u.s.dmgType === 'magic'); shake = Math.max(shake, 0.12); sfx('impact', 0.05);
+      impact(u, t, 1, u.color); dealDamage(u, t, 1, u.s.dmgType === 'magic', true); sfx('impact', 0.03); sfx('wallHit', 0.05);
       await wait(0.3);
       await tween(0.22, k => u.obj.position.lerpVectors(dest, home, ease(k)));
     } else {
@@ -567,8 +635,8 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
         const home = u.obj.position.clone(), dest = t.pos().add(V(-1.3, 0, 0.2));
         await tween(0.2, k => u.obj.position.lerpVectors(home, dest, ease(k)));
         for (let i = 0; i < 3; i++) later(i * 0.07, () => slashFx(t.pos().add(V(0, t.height * 0.5, 0)), u.color, 1.6));
-        boomFx(t.pos().add(V(0, 1, 0)), 1.6, u.color); shake = 0.3; sfx('slash'); sfx('impact', 0.08);
-        dealDamage(u, t, 1.9, false);
+        boomFx(t.pos().add(V(0, 1, 0)), 1.6, u.color); sfx('slash'); sfx('impact', 0.08);
+        impact(u, t, 1.5, u.color); dealDamage(u, t, 1.9, false, true);
         if (u.h.job === 'knight') { u.taunt = 2; ringFx(u.obj.position, 2.5, '#ff5a3d'); floatText(dest.clone().add(V(0, 2.4, 0)), 'TAUNT', '#ff9a6b', false); }
         await wait(0.35); await tween(0.2, k => u.obj.position.lerpVectors(dest, home, ease(k)));
         break;
@@ -631,7 +699,8 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       fs.forEach(e => dealDamage(u, e, 1.2, true));
     } else {
       if (u.h.job === 'commander') { rally = 3; living().forEach(x => x.ult = Math.min(ULT_MAX, x.ult + 20)); }
-      fs.forEach(e => { dealDamage(u, e, 3.2, u.s.dmgType === 'magic'); spark(e.pos().add(V(0, e.height * 0.5, 0)), color, 18, 6, 0.4, 0.8); });
+      if (u.melee && fs[0]) impact(u, fs[0], 2, color);
+      fs.forEach(e => { dealDamage(u, e, 3.2, u.s.dmgType === 'magic', u.melee); spark(e.pos().add(V(0, e.height * 0.5, 0)), color, 18, 6, 0.4, 0.8); });
       if (fs[0]) ringFx(fs[0].pos(), 7, '#ffffff', 0.7);
     }
     say(`✦ ${name}!`, 1.4);
@@ -649,14 +718,54 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
   }
 
   // ----- enemy actions -----
+  const TXT = (e, t, c = '#ffd27a') => floatText(e.pos().add(V(0, e.height + 0.6, 0)), t, c, true);
+  function spawnMinion(type, near) {
+    const n = makeEnemyUnit(type); const free = [-2.8, -1.2, 0.4, 2, 3.2].find(z => !foes().some(o => Math.abs(o.obj.position.z - z) < 0.9)) ?? rnd(-3, 3);
+    n.obj.position.set(near.obj.position.x - 1.2, n.flying ? 1 : 0, free); n.next = 100 / n.spd;
+    enemies.push(n); circleFx(n.pos(), 1.4, '#b06bff', 1); spark(n.pos(), '#b06bff', 12, 2, 0.35, 0.7, 1, 2);
+  }
+  // Returns true when the trait used up the monster's turn
+  async function enemyTrait(e, alive) {
+    const t = e.trait, fs = foes();
+    e.mAtk = fs.some(o => o.trait === 'warcry') ? 1.2 : 1;
+    if (t === 'swarm') e.mAtk *= 1 + Math.min(0.5, 0.08 * (fs.filter(o => o.d.family === 'spider').length - 1));
+    if (t === 'pack' && fs.filter(o => o.type === 'shadowWolf' || o.type === 'werewolf').length >= 3) e.mAtk *= 1.25;
+    if ((t === 'rage' || t === 'bloodMoon') && e.hp < e.max / 2) { e.mAtk *= 1.5; if (!e.raged) { e.raged = true; e.spd *= 1.4; TXT(e, 'BLOOD RAGE', '#ff4040'); spark(e.pos().add(V(0, 1, 0)), '#ff3030', 20, 3, 0.4, 0.7); await wait(0.4); } }
+    if (t === 'regen' || t === 'bloodMoon') { const v = Math.round(e.max * (t === 'regen' ? 0.1 : 0.05)); if (e.hp < e.max) { e.hp = Math.min(e.max, e.hp + v); floatText(e.pos().add(V(0, e.height + 0.3, 0)), `+${v}`, '#7fffb0'); } }
+    if (t === 'stoneSkin') { e.stone = e.turns % 2 === 0; if (e.stone) { TXT(e, 'STONE SKIN', '#c0c0c8'); ringFx(e.pos(), 1.6, '#c0c0c8'); await wait(0.5); return true; } }
+    if (t === 'mender') { const hurt = fs.filter(o => o !== e && o.hp < o.max * 0.6).sort((a, b) => a.hp / a.max - b.hp / b.max)[0];
+      if (hurt) { const v = Math.round(hurt.max * 0.25); hurt.hp = Math.min(hurt.max, hurt.hp + v); TXT(e, 'MEND', '#7fffb0'); healFx(hurt.pos(), '#7fffb0'); floatText(hurt.pos().add(V(0, hurt.height + 0.3, 0)), `+${v}`, '#7fffb0'); sfx('heal'); await wait(0.6); return true; } }
+    if (t === 'explode' && e.turns >= 2) {
+      TXT(e, 'KAMIKAZE!', '#ff8a3d'); await tween(0.4, k => e.obj.scale.setScalar(1 + k * 0.4));
+      boomFx(e.pos().add(V(0, 0.8, 0)), 3.5, '#ff8a3d', 0.5); spark(e.pos(), '#ffb347', 40, 6, 0.5, 0.8); sfx('explosion'); shake = 0.5; flashA = 0.3; flashC = '#ff8a3d';
+      alive.forEach(u => hurtHero(e, u, 1.2)); e.hp = 0; e.exploded = true; killEnemy(e); await wait(0.6); return true;
+    }
+    if ((t === 'brood' || t === 'bloodLord') && e.turns % 3 === 1 && fs.length < 5) {
+      TXT(e, t === 'brood' ? 'BROOD' : 'BAT SWARM', '#b06bff'); spawnMinion(t === 'brood' ? 'webRunner' : 'bogBat', e); sfx('wave'); await wait(0.6); return true;
+    }
+    if (t === 'necro' && e.turns % 3 === 1) {
+      const dead = enemies.find(o => !o.alive && !o.guardian && !o.exploded);
+      if (dead) { dead.alive = true; dead.hp = Math.round(dead.max * 0.5); dead.obj.visible = true; dead.obj.scale.setScalar(1); dead.next = 100 / dead.spd; TXT(e, 'NECROMANCY', '#b06bff'); pillarFx(dead.pos(), 0.8, '#b06bff'); await wait(0.7); return true; }
+    }
+    if (t === 'breath' || t === 'skyTyrant') {
+      const tg = t === 'skyTyrant' ? alive : [...alive].sort(() => Math.random() - 0.5).slice(0, 2);
+      TXT(e, 'FIRE BREATH', '#ff7a2a'); sfx('explosion');
+      const from = e.pos().add(V(-0.5, e.height * 0.7, 0));
+      tg.forEach(u => projFx(from, u.pos().add(V(0, 1, 0)), { shape: 'orb', color: '#ff7a2a', trail: '#ffb347' }, 0.35));
+      await wait(0.35); tg.forEach(u => { boomFx(u.pos().add(V(0, 1, 0)), 1.2, '#ff7a2a'); hurtHero(e, u, 0.8); }); shake = 0.3; await wait(0.5); return true;
+    }
+    return false;
+  }
   async function enemyTurn(e) {
     const alive = living(); if (!alive.length) return;
     e.turns++;
+    const body = e.obj.getObjectByName('body');
+    if (await enemyTrait(e, alive)) return;
+    if (!e.alive) return;
     const taunter = alive.find(x => x.taunt > 0);
     const special = e.guardian && e.turns % 3 === 0;
-    const body = e.obj.getObjectByName('body');
     if (special) {
-      const nm = boss ? 'Drowning Tide' : e.type === 'ashwebQueen' ? 'Web Storm' : 'Crushing Rage';
+      const nm = boss ? 'Drowning Tide' : `${MONSTER_TRAITS[e.trait]?.name || 'Crushing'} Rage`;
       say(`⚠ ${e.name}: ${nm}`, 1.4);
       const col = boss ? '#4fe0ff' : '#ff3b5c';
       circleFx(e.pos(), 4, col, 1.2); spark(e.pos().add(V(0, e.height * 0.6, 0)), col, 30, 3, 0.45, 0.8, 1, 2);
@@ -674,7 +783,12 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     await tween(0.25, k => e.obj.position.lerpVectors(home, dest, ease(k)));
     tween(0.15, k => { body.rotation.z = Math.sin(k * Math.PI) * 0.4; });
     await wait(0.1);
-    slashFx(tgt.pos().add(V(0, 1, 0)), '#ff5a3d', 0.9); sfx('swing'); hurtHero(e, tgt, 1); shake = Math.max(shake, 0.15);
+    let mul = 1;
+    if (e.trait === 'dive' && e.first) { mul = 2; e.first = false; TXT(e, 'DIVE BOMB'); }
+    slashFx(tgt.pos().add(V(0, 1, 0)), e.trait === 'venom' ? '#8dff6a' : '#ff5a3d', 0.9); sfx('swing'); hurtHero(e, tgt, mul); shake = Math.max(shake, 0.15);
+    if (e.trait === 'ambush' && Math.random() < 0.25 && tgt.alive) { await wait(0.15); TXT(e, 'AMBUSH'); slashFx(tgt.pos().add(V(0, 1.2, 0)), '#ffd27a', 0.9); hurtHero(e, tgt, 1); }
+    if (e.trait === 'venom' && tgt.alive) { tgt.poison = 3; floatText(tgt.pos().add(V(0, 2.5, 0)), 'POISON', '#8dff6a'); }
+    if (e.trait === 'web' && tgt.alive) { tgt.next += 30; floatText(tgt.pos().add(V(0, 2.5, 0)), 'WEBBED', '#e0e0e0'); }
     await wait(0.2);
     await tween(0.25, k => e.obj.position.lerpVectors(dest, home, ease(k)));
   }
@@ -697,7 +811,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     }
   }
   function renderMap() {
-    const icon = { battle: '⚔', chest: '💰', fountain: '⛲', guardian: boss ? '👑' : '💀' };
+    const icon = { battle: '⚔', chest: '💰', fountain: '⛲', guardian: '👑', elite: '💀', town: '🏮' };
     mapBox.innerHTML = rooms.map((r, i) => `<span class="${i === roomIdx ? 'cur' : r.done ? 'done' : ''}">${icon[r.type]}</span>`).join('<i>─</i>');
   }
   function renderOrder(list) {
@@ -733,7 +847,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     for (const e of foes()) { const [x, y] = toScreen(e.obj.position.clone().add(V(0, e.height * 0.5, 0))); const d = Math.hypot(x - mx, y - my); if (d < bd) { bd = d; best = e; } }
     if (best) target = best;
   };
-  const _v = new THREE.Vector3();
+  const _v = new THREE.Vector3(), _look = new THREE.Vector3();
   function toScreen(p) { _v.copy(p).project(camera); return [(_v.x + 1) / 2 * R.w, (1 - _v.y) / 2 * R.h, _v.z]; }
 
   // ----- battle loop (turn order by speed) -----
@@ -755,6 +869,8 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       turn = actor; renderParty();
       if (actor.kind === 'hero') {
         actor.guard = false;
+        if (actor.poison > 0) { actor.poison--; const v = Math.max(1, Math.round(actor.max * 0.06)); actor.hp -= v; floatText(actor.pos().add(V(0, 2.1, 0)), `-${v}`, '#8dff6a'); spark(actor.pos().add(V(0, 1, 0)), '#8dff6a', 6, 1, 0.3, 0.5, 1, 1);
+          if (actor.hp <= 0) { actor.hp = 0; actor.alive = false; const o = actor.obj; tween(0.5, k => { o.rotation.z = k * 1.3; }); turn = null; renderParty(); continue; } }
         if (actor.taunt > 0) actor.taunt--;
         if (!target?.alive) target = foes()[0];
         const sel = actor.obj.getObjectByName('sel'); sel.visible = true;
@@ -808,14 +924,15 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
   }
   function spawnGroup(cx, room) {
     const list = [];
-    if (room.type === 'guardian') {
-      const [type, name] = GUARDIANS[(floor.f - 1) % GUARDIANS.length];
+    if (room.type === 'guardian' || room.type === 'elite') {
+      const type = boss ? 'selvira' : FAM.boss, rank = floor.eliteRank;
+      const name = boss ? 'Duchess Selvira' : `Elite ${ENEMIES[type].name}${rank > 1 ? ' ' + '★'.repeat(rank) : ''}`;
       const g = makeEnemyUnit(type, true, name); g.obj.position.set(cx + 3.6, g.flying ? 1 : 0, -0.6); list.push(g);
-      if (!boss) for (let j = 0; j < Math.min(2, Math.floor(floor.f / 3)); j++) { const e = makeEnemyUnit(pick(POOLS[floor.f - 1])); e.obj.position.set(cx + 2.0, e.flying ? 1 : 0, -3 + j * 5.2); list.push(e); }
+      for (let j = 0; j < (boss ? 2 : Math.min(2, rank)); j++) { const e = makeEnemyUnit(pick(FAM.units)); e.obj.position.set(cx + 2.0, e.flying ? 1 : 0, -3 + j * 5.2); list.push(e); }
     } else {
-      const n = Math.min(4, 2 + Math.floor(floor.f / 3) + (Math.random() < 0.4 ? 1 : 0));
+      const n = Math.min(4, 2 + Math.floor(floor.f / 4) + (Math.random() < 0.4 ? 1 : 0));
       for (let j = 0; j < n; j++) {
-        const e = makeEnemyUnit(pick(POOLS[(floor.f - 1) % POOLS.length]));
+        const e = makeEnemyUnit(j === 0 ? FAM.units[0] : pick(FAM.units));
         e.obj.position.set(cx + 2.4 + (j % 2) * 1.8, e.flying ? 1 : 0, -2.8 + j * (5.4 / Math.max(1, n - 1)));
         list.push(e);
       }
@@ -823,7 +940,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     // Emerge from a purple portal
     list.forEach((e, i) => {
       const y0 = e.obj.position.y; e.obj.scale.setScalar(0.01);
-      later(i * 0.12, () => { circleFx(e.pos(), e.height * 0.9 + 0.8, room.type === 'guardian' ? '#ff3b5c' : '#b06bff', 1.2); spark(e.pos(), '#b06bff', 14, 2, 0.35, 0.8, 1, 2); });
+      later(i * 0.12, () => { circleFx(e.pos(), e.height * 0.9 + 0.8, e.guardian ? '#ff3b5c' : '#b06bff', 1.2); spark(e.pos(), '#b06bff', 14, 2, 0.35, 0.8, 1, 2); });
       tween(0.5 + i * 0.12, k => { const kk = Math.max(0, (k * (0.5 + i * 0.12) - i * 0.12) / 0.5); e.obj.scale.setScalar(Math.max(0.01, ease(kk))); e.obj.position.y = y0; });
     });
     return list;
@@ -849,20 +966,23 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       await walkTo(cx - 4);
       // regenerate a little while walking
       living().forEach(u => { u.hp = Math.min(u.max, u.hp + u.max * 0.08); u.mp = Math.min(u.mpMax, u.mp + 6); }); renderParty();
-      if (rm.type === 'battle' || rm.type === 'guardian') {
-        rm.circle.material.opacity = 0.5; rm.circle.material.color.set(rm.type === 'guardian' ? '#ff3b5c' : theme.accent);
+      if (rm.type === 'battle' || rm.type === 'guardian' || rm.type === 'elite') {
+        const big = rm.type !== 'battle';
+        rm.circle.material.opacity = 0.5; rm.circle.material.color.set(big ? '#ff3b5c' : theme.accent);
         const list = spawnGroup(cx, rm);
-        say(rm.type === 'guardian' ? `${boss ? '👑' : '💀'} ${list[0].name} appears!` : 'Monsters ambush the party!', 1.8); sfx('wave');
+        say(big ? `${boss ? '👑' : '💀'} ${list[0].name} appears!` : `${FAM.name} ambush the party!`, 1.8); sfx('wave');
+        if (rm.type === 'elite' && floor.eliteRank > 1) later(1.9, () => say(`Elite strengthened: HP ×${(1 + 0.5 * (floor.eliteRank - 1)).toFixed(1)}`, 1.6));
         await toBattlePositions(cx);
-        if (rm.type === 'guardian') { await camTo(V(cx + 1.5, 2.6, 5.5), V(cx + 3.6, list[0].height * 0.6, -0.6), 0.6); shake = 0.4; await wait(0.9); const [cp, cl] = battleCam(cx); await camTo(cp, cl, 0.5); }
+        if (big) { await camTo(V(cx + 1.5, 2.6, 5.5), V(cx + 3.6, list[0].height * 0.6, -0.6), 0.6); shake = 0.4; await wait(0.9); const [cp, cl] = battleCam(cx); await camTo(cp, cl, 0.5); }
         const won = await battle(list, cx);
         rm.circle.material.opacity = 0.18;
         if (!won) return finish('fail');
         rm.done = true; renderMap();
-        say(rm.type === 'guardian' ? (boss ? 'Duchess Selvira is defeated!' : 'Guardian defeated! Floor cleared!') : 'Victory!', 1.6);
+        say(big ? (boss ? 'Duchess Selvira is defeated!' : 'Elite defeated!') : 'Victory!', 1.6);
         living().forEach(u => spark(u.pos().add(V(0, 1, 0)), '#ffe14f', 10, 2, 0.3, 0.8, 2, 2));
-        await wait(1.2);
-        if (rm.type === 'guardian') return finish('clear');
+        await wait(1.0);
+        await crateDrop(cx, big);
+        if (i === rooms.length - 1) return finish('clear');
       } else if (rm.type === 'chest') {
         await walkTo(cx);
         const lid = rm.obj.getObjectByName('lid');
@@ -874,6 +994,16 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
         floatText(p.clone().add(V(0, 1, 0)), `+${g} gold  +${sm} 💎`, '#ffd84f', true);
         say('Treasure chest!', 1.4);
         rm.done = true; renderMap(); await wait(1.4);
+      } else if (rm.type === 'town') {
+        await walkTo(cx + 1);
+        say(`🏮 ${TOWN_NAME} — a hidden town of survivors`, 2.6); sfx('heal');
+        await camTo(V(cx + 2, 4.5, 10), V(cx + 2, 1.6, -1.5), 1.2);
+        heroes.forEach(u => revive(u, 1));
+        living().forEach(u => { healFx(u.pos(), '#ffcf6b'); u.hp = u.max; u.mp = u.mpMax; u.poison = 0; floatText(u.pos().add(V(0, 2.3, 0)), 'RESTED', '#ffcf6b', true); });
+        renderParty(); await wait(1.6);
+        say('The party rests at the inn. Everyone is fully healed.', 2.2); await wait(2);
+        rm.done = true; renderMap();
+        return finish('clear');
       } else if (rm.type === 'fountain') {
         await walkTo(cx);
         heroes.forEach(u => { if (!u.alive) revive(u, 0.3); });
@@ -883,6 +1013,100 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       }
       if (i < rooms.length - 1 && (await choice()) === 'retreat') return finish('retreat');
     }
+    finish('clear');
+  }
+
+  // A supply crate drops after every fight and opens into a lucky box
+  async function crateDrop(cx, big) {
+    const n = big ? 2 : 1;
+    for (let c = 0; c < n; c++) {
+      const crate = buildCrate(), P = V(cx + 1 + c * 1.3, 0, 1.2);
+      crate.position.set(P.x, 7, P.z); dyn.add(crate);
+      await tween(0.45, k => { crate.position.y = 7 * (1 - k * k); crate.rotation.y = k * 2; });
+      spark(P, '#d9b080', 10, 2, 0.3, 0.5); sfx('impact'); shake = Math.max(shake, 0.12);
+      await tween(0.2, k => { crate.position.y = Math.sin(k * Math.PI) * 0.3; });
+      crate.position.y = 0;
+      const lid = crate.getObjectByName('lid');
+      const r = rollLucky(floor.f);
+      if (location.search.includes('luckygreat')) r.great = true; // dev: force the shockwave
+      if (r.kind === 'item') loot.items.push(r.id);
+      if (r.kind === 'gold') gold += r.gold;
+      if (r.kind === 'stones') { stones.small += r.small || 0; stones.large += r.large || 0; }
+      if (r.kind === 'mat') { loot.ore += r.ore || 0; loot.crystal += r.crystal || 0; }
+      loot.boxes.push(r.label);
+      await openCrate(crate, lid, P, r);
+      showLoot(r);
+      await wait(1.5);
+      tween(0.4, k => crate.scale.setScalar(Math.max(0.01, 1 - k))).then(() => dyn.remove(crate));
+    }
+  }
+  // Juicy chest opening: wobble+squash -> stretch -> slam -> light from inside -> (shockwave) -> magic dust, each with sound
+  async function openCrate(crate, lid, P, r) {
+    const sq = (y, xz = 1 / Math.sqrt(y)) => crate.scale.set(xz, y, xz);
+    // 1. wobble + squash: three shakes, each one harder, with a ticking rattle
+    for (let i = 0; i < 3; i++) {
+      const amp = 0.06 + i * 0.06;
+      sfx('click'); later(0.06, () => sfx('click'));
+      await tween(0.24 - i * 0.03, k => { const w = Math.sin(k * Math.PI * 2); crate.rotation.z = w * amp; sq(1 - Math.abs(w) * amp * 0.9); lid.position.y = 0.96 + Math.abs(w) * 0.04 * (i + 1); });
+      if (i === 2) spark(P.clone().setY(1), r.color, 4 + i * 3, 1, 0.25, 0.4, 0, 1);
+    }
+    crate.rotation.z = 0;
+    // 2. stretch: anticipation hop upward, tall and thin
+    sfx('swing');
+    await tween(0.16, k => { const e = ease(k); sq(1 + 0.35 * e); crate.position.y = 0.45 * e; });
+    // 3. slam: crash down, flatten, dust ring and screen shake
+    await tween(0.07, k => { crate.position.y = 0.45 * (1 - k * k); sq(1.35 - 0.65 * k); });
+    sfx('impact'); sfx('wallHit', 0.02); shake = Math.max(shake, 0.35);
+    ringFx(P, 2.2, '#d9b080', 0.5); spark(P.clone().setY(0.1), '#c8a070', 16, 3, 0.45, 0.6, -2, 0.3);
+    tween(0.25, k => sq(0.7 + 0.3 * (1 - Math.pow(1 - k, 3)) + Math.sin(k * Math.PI * 3) * 0.08 * (1 - k)));
+    // 4. light from inside: lid bursts off, a coloured glow and beam pour out of the crate
+    const glow = crateLight; glow.color.set(r.color); glow.intensity = 0; glow.position.copy(P).setY(1.2);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 1, 16, 1, true), add(r.color, 0));
+    beam.position.copy(P); dyn.add(beam);
+    const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: r.color, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+    core.position.copy(P).setY(1.0); dyn.add(core);
+    sfx('magic'); sfx('gem', 0.1);
+    tween(0.45, k => { lid.position.set(k * 0.9, 0.96 + Math.sin(k * Math.PI) * 1.4, 0); lid.rotation.z = -k * 2.4; });
+    await tween(0.35, k => {
+      const e = ease(k); glow.intensity = 40 * e; core.material.opacity = e; core.scale.setScalar(0.6 + 1.6 * e);
+      beam.material.opacity = 0.55 * e; beam.scale.set(1, 0.1 + 4 * e, 1); beam.position.y = 0.9 + (0.1 + 4 * e) / 2;
+    });
+    bloomBoost = Math.max(bloomBoost, 0.8);
+    // 5. shockwave, only for a really good item
+    if (r.great) {
+      sfx('ultBoom'); hitStop = 0.12; punchAt.copy(P).setY(1); punchT = 0; punchPow = 1.2;
+      shake = 0.6; flashA = 0.4; flashC = r.color; bloomBoost = 1.4;
+      ringFx(P, 6, r.color, 0.8); ringFx(P, 4, '#ffffff', 0.55, 0.2); boomFx(P.clone().setY(1), 2.4, r.color, 0.5);
+      pillarFx(P, 0.9, r.color, 1.2);
+      say(r.kind === 'item' ? `★ ${ITEM_TIERS[ITEMS[r.id].tier].name.toUpperCase()} DROP! ★` : '★ JACKPOT! ★', 1.6);
+    } else sfx('win');
+    // 6. magic dust: sparkles spiral up out of the crate and drift down
+    const motes = [];
+    for (let i = 0; i < (r.great ? 36 : 18); i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: i % 3 ? r.color : '#ffffff', blending: THREE.AdditiveBlending, depthWrite: false }));
+      m.userData = { a: Math.random() * Math.PI * 2, r: rnd(0.2, 0.6), h: rnd(1.6, 3.6), s: rnd(0.12, 0.3), d: rnd(0, 0.35) };
+      dyn.add(m); motes.push(m);
+    }
+    const item = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshLambertMaterial({ color: r.color, emissive: r.color, emissiveIntensity: 0.9 }));
+    item.position.copy(P).setY(0.9); dyn.add(item);
+    later(0.15, () => sfx('heal'));
+    await tween(1.3, k => {
+      for (const m of motes) {
+        const u = m.userData, t = Math.max(0, Math.min(1, (k - u.d) / (1 - u.d))), ang = u.a + t * 7;
+        m.position.set(P.x + Math.cos(ang) * u.r * (1 + t * 2), 0.9 + u.h * Math.sin(t * Math.PI * 0.6) - t * t * 0.6, P.z + Math.sin(ang) * u.r * (1 + t * 2));
+        m.scale.setScalar(u.s * (1 - t * 0.7) * (0.8 + Math.sin(k * 40 + u.a) * 0.3)); m.material.opacity = t > 0 ? 1 - t * t : 0;
+      }
+      item.position.y = 0.9 + ease(Math.min(1, k * 2)) * 1.5 + Math.sin(k * 8) * 0.06; item.rotation.y = k * 9; item.scale.setScalar(1 + (r.great ? 0.5 : 0.2) * Math.min(1, k * 2));
+      glow.intensity = 40 * (1 - k * 0.7); beam.material.opacity = 0.55 * (1 - k); core.material.opacity = 1 - k;
+    });
+    spark(item.position, r.color, 24, 4, 0.4, 0.8, 1, 2); spark(item.position, '#ffffff', 10, 3, 0.3, 0.6);
+    glow.intensity = 0;
+    for (const o of [beam, core, item, ...motes]) { dyn.remove(o); o.geometry?.dispose?.(); o.material?.dispose?.(); }
+  }
+  function showLoot(r) {
+    const el = ui.querySelector('#d-loot');
+    el.innerHTML = `<small>🎁 Lucky Box</small><b style="color:${r.color}">${r.label}</b>`;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
 
   function finish(result) {
@@ -893,10 +1117,10 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     if (result === 'clear') { flashA = 0.5; flashC = '#ffe14f'; living().forEach(u => pillarFx(u.pos(), 0.6, '#ffe14f')); }
     setCmd('');
     if (location.search.includes('debug')) console.log('DUNGEON', result, 'room', roomIdx, heroes.map(u => `${u.name}:${Math.round(u.hp)}/${u.max}`).join(' '));
-    later(2.2, () => { ended = true; cleanup(); onEnd({ result, gold, stones, kills }); });
+    later(2.2, () => { ended = true; cleanup(); onEnd({ result, gold, stones, kills, loot, town: !!floor.town }); });
   }
   function cleanup() {
-    R.overlay.onclick = null;
+    R.overlay.onclick = null; R.canvas.style.filter = R.overlay.style.filter = '';
     container.querySelector('#d-cutin').classList.remove('play');
     R.composer?.dispose?.(); R.composer = null;
     scene.traverse(o => { if (o.isMesh && o.geometry && !Object.values(GEO).includes(o.geometry)) o.geometry.dispose(); });
@@ -904,8 +1128,26 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
 
   // ----- render loop -----
   function bar(x, y, w, f, c) { const ctx = R.ctx; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - w / 2, y, w, 6); ctx.fillStyle = c; ctx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, f)), 6); }
-  function drawOverlay(dt) {
+  function drawBursts(raw, sil) {
+    const ctx = R.ctx;
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const b = bursts[i]; b.t += raw; const k = b.t / b.dur; if (k >= 1) { bursts.splice(i, 1); continue; }
+      const [x, y] = toScreen(b.p), sc = Math.max(0.75, Math.min(1.3, R.w / 960)) * (0.8 + b.pow * 0.25);
+      ctx.save(); ctx.translate(x, y); ctx.globalAlpha = 1 - k * k;
+      for (const [a, len, w] of b.rays) {
+        const r0 = (30 + k * 120) * sc, r1 = r0 + (40 + 90 * len) * sc * (1 - k * 0.5);
+        const c = Math.cos(a), s = Math.sin(a), nx = -s * w * sc * (1 - k), ny = c * w * sc * (1 - k);
+        ctx.beginPath(); ctx.moveTo(c * r0 + nx, s * r0 + ny); ctx.lineTo(c * r1, s * r1); ctx.lineTo(c * r0 - nx, s * r0 - ny); ctx.closePath();
+        ctx.fillStyle = sil ? '#000' : '#fff'; ctx.fill();
+        if (!sil) { ctx.lineWidth = 1.5; ctx.strokeStyle = b.color; ctx.stroke(); }
+      }
+      if (!sil && k < 0.35) { ctx.globalAlpha = 1 - k / 0.35; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, (18 + k * 90) * sc, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    }
+  }
+  function drawOverlay(dt, sil = false, raw = dt) {
     const ctx = R.ctx; ctx.clearRect(0, 0, R.w, R.h);
+    if (sil) { drawBursts(raw, true); return; }
     // vignette (darker during ultimates)
     const vg = ctx.createRadialGradient(R.w / 2, R.h / 2, R.h * 0.3, R.w / 2, R.h / 2, R.h * 0.95);
     vg.addColorStop(0, `rgba(0,0,0,${dimA * 0.4})`); vg.addColorStop(1, `rgba(0,0,0,${0.55 + dimA * 0.4})`);
@@ -930,6 +1172,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       ctx.font = `900 ${Math.round((t.big ? 26 : 17) * sc * pop)}px sans-serif`; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = t.color;
       ctx.strokeText(t.txt, x, y); ctx.fillText(t.txt, x, y); ctx.globalAlpha = 1;
     }
+    drawBursts(raw, false);
     if (bannerT > 0) {
       ctx.globalAlpha = Math.min(1, bannerT * 3);
       ctx.font = `900 ${Math.round(22 * sc)}px serif`; const tw = ctx.measureText(bannerTxt).width + 60;
@@ -943,7 +1186,10 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
   function frame(now) {
     if (ended) return;
     const raw = Math.min(0.05, (now - last) / 1000); last = now;
-    const dt = raw * speed * slow; time += dt;
+    // hit-stop: the whole battle freezes for a few frames on contact
+    const rf = raw / FXSLOW; // ?fxslow=N stretches impact frames for inspection
+    const frozen = hitStop > 0; if (frozen) hitStop -= rf;
+    const dt = frozen ? 0 : raw * speed * slow; time += dt;
     for (let i = tasks.length - 1; i >= 0; i--) { const t = tasks[i]; t.t += dt; const k = Math.min(1, t.t / t.dur); t.fn(k); if (k >= 1) { tasks.splice(i, 1); t.res(); } }
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i]; p.t -= dt; p.v.y += p.grav * dt; p.s.position.addScaledVector(p.v, dt); p.s.scale.setScalar(p.sz * Math.max(0, p.t / p.life));
@@ -955,9 +1201,11 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       if (!e.alive) continue;
       const body = e.obj.getObjectByName('body');
       body.position.y = e.flying ? 0.3 + Math.sin(time * 3 + e.spd) * 0.25 : Math.max(0, Math.sin(time * 4 + e.spd)) * 0.05;
-      if (e.hitT > 0) { e.hitT -= dt; body.position.x = Math.sin(e.hitT * 50) * 0.08; body.scale.set(1, 0.9, 1); } else { body.position.x = 0; if (!turn || turn !== e) body.scale.set(1, 1, 1); }
+      const kb = e.kb > 0 ? (e.kb = Math.max(0, e.kb - dt * 1.6)) : 0; // knockback slides back to place
+      if (e.hitT > 0) { e.hitT -= dt; body.position.x = Math.sin(e.hitT * 50) * 0.08 + kb; body.scale.set(1 + kb * 0.3, 0.9 - kb * 0.2, 1); body.rotation.z = -kb * 0.5; } else { body.position.x = kb; body.rotation.z = -kb * 0.5; if (!turn || turn !== e) body.scale.set(1, 1, 1); }
       const aura = e.obj.getObjectByName('aura'); if (aura) aura.material.opacity = 0.25 + Math.sin(time * 3) * 0.1;
     }
+    rooms.forEach(r => { if (r.type === 'town') r.obj.children.forEach((o, i) => { if (o.name === 'lantern') o.scale.setScalar((o.userData.s ??= o.scale.x) * (0.9 + Math.sin(time * 5 + i) * 0.08)); }); });
     world.torches.forEach((t, i) => t.scale.setScalar(0.8 + Math.sin(time * 13 + i * 7) * 0.08 + Math.random() * 0.06));
     world.lights.forEach((l, i) => l.intensity = 38 + Math.sin(time * 9 + i) * 3);
     world.dust.rotation.y = 0; world.dust.position.y = Math.sin(time * 0.3) * 0.2;
@@ -966,9 +1214,29 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     rooms.forEach(r => { if (r.circle) r.circle.rotation.y += dt * 0.1; });
     shake = Math.max(0, shake - raw * 1.6); flashA = Math.max(0, flashA - raw * 1.8); bannerT = Math.max(0, bannerT - raw); bloomBoost = Math.max(0, bloomBoost - raw * 1.5);
     fit();
-    camera.position.copy(cam.pos).add(V(rnd(-1, 1) * shake * 0.3, rnd(-1, 1) * shake * 0.3, 0)); camera.lookAt(cam.look);
-    if (R.composer) { R.bloom.strength = 0.85 + bloomBoost; R.composer.render(); } else R.renderer.render(scene, camera);
-    drawOverlay(dt);
+    camera.position.copy(cam.pos).add(V(rnd(-1, 1) * shake * 0.3, rnd(-1, 1) * shake * 0.3, 0));
+    // punch zoom: snap in toward the impact, ease back out
+    let z = 0;
+    if (punchT < 0.4) { punchT += rf; z = punchT < 0.05 ? punchT / 0.05 : Math.max(0, 1 - (punchT - 0.05) / 0.35); z = z * z * (3 - 2 * z) * Math.min(1.6, punchPow); }
+    const baseFov = R.w / R.h < 1.3 ? 62 : 45;
+    camera.fov = baseFov * (1 - 0.14 * z); camera.updateProjectionMatrix();
+    _look.copy(cam.look).lerp(punchAt, 0.25 * Math.min(1, z)); camera.lookAt(_look);
+    const sil = silT > 0, inv = !sil && invT > 0;
+    if (sil) {
+      // silhouette frame: combatants in solid black on a pure white screen
+      silT -= rf; invT -= rf;
+      const bg = scene.background, fog = scene.fog;
+      scene.background = WHITE; scene.fog = null; scene.overrideMaterial = SIL; camera.layers.set(1);
+      R.renderer.toneMapping = THREE.NoToneMapping; R.renderer.render(scene, camera); R.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      scene.background = bg; scene.fog = fog; scene.overrideMaterial = null; camera.layers.set(0);
+    } else {
+      if (invT > 0) invT -= rf;
+      if (R.composer) { R.bloom.strength = 0.85 + bloomBoost; R.composer.render(); } else R.renderer.render(scene, camera);
+    }
+    if (!sil && silObjs.length) { silObjs.forEach(o => o.traverse(c => c.layers.disable(1))); silObjs.length = 0; }
+    // negative flash right after the silhouette
+    const f = inv ? 'invert(1) hue-rotate(180deg)' : ''; if (R.canvas.style.filter !== f) { R.canvas.style.filter = f; R.overlay.style.filter = f; }
+    drawOverlay(dt, sil, rf);
     if (Math.floor(time * 10) !== Math.floor((time - dt) * 10)) renderParty();
     requestAnimationFrame(frame);
   }
@@ -980,7 +1248,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
   spdBtn.onclick = () => { speed = speed >= 3 ? 1 : speed + 1; hdr(); };
   ui.querySelector('#d-title').textContent = `🌙 ${floor.name}`;
   hdr(); setCmd('');
-  if (location.search.includes('debug')) window.__D = { heroes, get enemies() { return enemies; }, setAuto: v => { auto = v; hdr(); }, R };
+  if (location.search.includes('debug')) window.__D = { heroes, get enemies() { return enemies; }, setAuto: v => { auto = v; hdr(); }, R, fx: () => silT > 0 ? 'sil' : hitStop > 0 ? 'stop' : bursts.length ? 'burst' : punchT < 0.4 ? 'punch' : '' };
   requestAnimationFrame(frame);
   run();
 }
