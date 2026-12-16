@@ -8,6 +8,7 @@ import { ENEMIES, computeSynergies, JOBS } from './data.js';
 import { heroStats } from './state.js';
 import { fortParams, GADGETS } from './economy.js';
 import { HEROES } from './heroes.js';
+import { play as sfx } from './sfx.js';
 
 const W = 960, WALL_X = 90, MID = 365, FIELD_TOP = 230, FIELD_BOT = 500;
 const S = 1 / 30, WALL_H = 3.2;
@@ -180,6 +181,8 @@ const G = {
   ring: new THREE.TorusGeometry(1, 0.08, 6, 32).rotateX(Math.PI / 2), disc: new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2),
   pillar: new THREE.CylinderGeometry(1, 1, 14, 16, 1, true), gem: new THREE.OctahedronGeometry(0.18),
   log: new THREE.CylinderGeometry(0.16, 0.16, 1, 7), spike: new THREE.ConeGeometry(0.12, 0.6, 6),
+  arc: new THREE.TorusGeometry(1, 0.11, 6, 28, Math.PI * 0.85), shell: new THREE.CylinderGeometry(0.55, 0.75, 2.2, 18, 1, true),
+  spear: new THREE.ConeGeometry(0.16, 1.6, 8).rotateZ(-Math.PI / 2),
 };
 const basic = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
 
@@ -210,14 +213,15 @@ function buildGolem() {
 
 // ---------- the battle ----------
 // heroes: wall party (max 6); bench: other healthy heroes that can be swapped in during battle.
-export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [], event, blessing, fort, gadgets, wallStartFrac = 1, onEnd }) {
+export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [], event, blessing, fort, gadgets, spells = [], wallStartFrac = 1, onEnd }) {
+  const spv = k => spells.reduce((a, x) => a + (x[k] || 0), 0);
   ensureRenderer(container); fit();
   const { scene, camera, dyn, ctx } = R;
   while (dyn.children.length) dyn.remove(dyn.children[0]);
   const fp = fortParams(fort);
   const syn = computeSynergies(heroes);
   const sum = k => syn.reduce((a, s) => a + (s[k] || 0), 0);
-  const atkBonus = sum('atk'), defBonus = sum('def') + sum('physDef'), rateBonus = sum('rate'), splashBonus = sum('splash');
+  const atkBonus = sum('atk') + spv('atk'), defBonus = sum('def') + sum('physDef'), rateBonus = sum('rate'), splashBonus = sum('splash');
   const fearImmune = syn.some(s => s.fearImmune);
   const ev = event?.id, bl = blessing?.id, night = ev === 'nightRaid';
 
@@ -230,7 +234,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
   let rangeMult = 1;
   if (ev === 'nightRaid' && bl !== 'owlSight') rangeMult *= 0.65;
   if (bl === 'owlSight') rangeMult *= 1.2;
-  let rateMult = 1 + rateBonus;
+  let rateMult = 1 + rateBonus + spv('rate');
   if (ev === 'terror' && !fearImmune) rateMult *= 0.7;
   let countMult = 1;
   if (ev === 'brood') countMult *= 1.4;
@@ -292,6 +296,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
   const healPerSec = () => units.reduce((a, u) => a + u.s.heal, 0) * (1 + atkBonus);
   let wallMax = stage.tutorial ? 5000 : (600 + stage.n * 70) * fp.wallHpMult;
   if (bl === 'solenneGrace') wallMax *= 1.3;
+  wallMax *= 1 + spv('wallHp');
   let wallHp = wallMax * wallStartFrac;
 
   const queue = [];
@@ -362,6 +367,53 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     const m = new THREE.Mesh(G.ring, basic(color, 1)); m.position.set(X, Y, Z); m.rotation.set(0.3, 0, Math.PI / 2.4);
     addFx(m, 0.18, (f, k) => { m.scale.setScalar(0.5 + (1 - k) * 0.4); m.material.opacity = k; });
   }
+  // Melee aura: every hit flares a colored aura around the hero, a big weapon arc (or spear thrust streak)
+  // and a shockwave on the target.
+  const fadeMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const auraTex = makeCanvasTex(64, 128, (g, w, h) => {
+    const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'destination-in';
+    for (let x = 0; x < w; x += 2) { g.fillStyle = `rgba(0,0,0,${0.35 + Math.random() * 0.65})`; g.fillRect(x, 0, 2, h); }
+  });
+  const glowTex = makeCanvasTex(64, 64, (g, w, h) => {
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, w, h);
+  });
+  const auraColor = u => { const c = new THREE.Color(HERO_DEF[u.h.heroId]?.color || JOBS[u.h.job].color), hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, Math.max(0.8, hsl.s), 0.55); return '#' + c.getHexString(); };
+  function auraFx(u, tp, color, thrust) {
+    const P = u.obj.position;
+    const sm = fadeMat(color, 1); sm.map = auraTex;
+    const shell = new THREE.Mesh(G.shell, sm); shell.position.set(P.x, P.y + 1.1, P.z);
+    addFx(shell, 0.45, (f, k) => { shell.scale.set(1 + (1 - k) * 0.5, 0.6 + (1 - k) * 0.6, 1 + (1 - k) * 0.5); shell.position.y = P.y + 0.66 * shell.scale.y + 0.05; shell.material.opacity = k; shell.rotation.y += 0.25; });
+        const gm = new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false });
+    const gs = new THREE.Sprite(gm); gs.position.set(P.x, P.y + 1, P.z); gs.renderOrder = 5;
+    addFx(gs, 0.5, (f, k) => { gs.scale.setScalar(2.4 + (1 - k) * 1.4); gm.opacity = k; });
+    const gr = new THREE.Mesh(G.ring, fadeMat(color, 0.9)); gr.position.set(P.x, P.y + 0.08, P.z);
+    addFx(gr, 0.45, (f, k) => { gr.scale.setScalar(0.4 + (1 - k) * 1.3); gr.material.opacity = 0.9 * k; });
+    for (let i = 0; i < 10; i++) { // sparks spiralling up around the hero
+      if (parts.length > 900) break;
+      const a = i / 10 * Math.PI * 2, m = new THREE.Mesh(G.sphere, glow(color)); m.scale.setScalar(0.07 + Math.random() * 0.05);
+      m.position.set(P.x + Math.cos(a) * 0.6, P.y + 0.2, P.z + Math.sin(a) * 0.6); dyn.add(m);
+      parts.push({ m, v: new THREE.Vector3(-Math.sin(a) * 1.5, 3 + Math.random() * 2, Math.cos(a) * 1.5), t: 0.5, life: 0.5, s: m.scale.x, grav: 0 });
+    }
+    const dir = new THREE.Vector3(tp.x - P.x, 0, tp.z - P.z), dist = Math.max(0.6, dir.length()); dir.normalize();
+    const yaw = Math.atan2(-dir.z, dir.x);
+    if (thrust) { // long glowing spear streak shooting toward the target
+      const st = new THREE.Mesh(G.spear, fadeMat(color, 0.9)), mid = P.clone().addScaledVector(dir, 0.6); mid.y = tp.y;
+      st.position.copy(mid); st.rotation.y = yaw;
+      addFx(st, 0.25, (f, k) => { st.position.copy(mid).addScaledVector(dir, (1 - k) * (dist - 0.4)); st.scale.set(0.6 + (1 - k) * 1.2, 1, 1); st.material.opacity = 0.9 * k; });
+    } else { // sweeping crescent in front of the hero
+      const arc = new THREE.Mesh(G.arc, fadeMat(color, 0.95)); arc.position.set(P.x + dir.x * 0.7, tp.y, P.z + dir.z * 0.7);
+      arc.rotation.set(Math.PI / 2 - 0.35, 0, yaw - Math.PI * 0.42); arc.scale.setScalar(1.1);
+      const w = new THREE.Mesh(G.arc, fadeMat('#ffffff', 0.8)); w.scale.setScalar(0.92); arc.add(w);
+      const r0 = arc.rotation.z;
+      addFx(arc, 0.26, (f, k) => { arc.rotation.z = r0 - (1 - k) * 1.6; arc.scale.setScalar(1.1 + (1 - k) * 0.5); arc.material.opacity = 0.95 * k; w.material.opacity = 0.8 * k; });
+    }
+    const sw = new THREE.Mesh(G.ring, fadeMat(color, 0.9)); sw.position.copy(tp); sw.rotation.set(0, 0, Math.PI / 2); sw.rotation.y = yaw;
+    addFx(sw, 0.3, (f, k) => { sw.scale.setScalar(0.25 + (1 - k) * 1.1); sw.material.opacity = 0.9 * k; });
+    burst(tp.x, tp.y, tp.z, color, 12, 4.5, 0.09, 0.35); burst(tp.x, tp.y, tp.z, '#ffffff', 5, 3, 0.06, 0.25);
+  }
   function gemFx(X, Y, Z) {
     const m = new THREE.Mesh(G.gem, basic('#c77dff', 1)); m.position.set(X, Y, Z);
     addFx(m, 0.7, (f, k) => { m.position.y = Y + (1 - k) * 1.4; m.rotation.y += 0.2; m.material.opacity = k; });
@@ -392,7 +444,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     e.dead = true; kills++; xpPool += e.d.xp;
     if (e.d.boss) stones.large += 3; else stones.small += 1;
     const o = e.obj, y0 = o.position.y;
-    gemFx(o.position.x, y0 + eHeight(e.d), o.position.z);
+    gemFx(o.position.x, y0 + eHeight(e.d), o.position.z); sfx('enemyDie'); sfx('gem', 0.05);
     fx.push({ obj: o, t: 0.4, dur: 0.4, upd: (f, k) => { o.scale.setScalar(Math.max(0.01, k)); o.position.y = y0 - (1 - k) * 0.5; } });
   }
   function damage(e, amount, type) {
@@ -406,14 +458,14 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
 
   // ----- input -----
   const btn = id => ui.querySelector(id);
-  btn('#sk-order').onclick = () => { if (phase === 'fight' && orderCd <= 0 && hasCommander()) { orderTime = 8; orderCd = 30; ringFx(-1.4, 0, 6, '#ffd84f', WALL_H + 0.2); } };
+  btn('#sk-order').onclick = () => { if (phase === 'fight' && orderCd <= 0 && hasCommander()) { sfx('order'); orderTime = 8; orderCd = 30; ringFx(-1.4, 0, 6, '#ffd84f', WALL_H + 0.2); } };
   btn('#sk-pit').onclick = () => { if (pitCd <= 0) mode = mode === 'pit' ? null : 'pit'; };
   btn('#sk-cannon').onclick = () => { if (phase === 'fight' && cannonCd <= 0) mode = mode === 'cannon' ? null : 'cannon'; };
   btn('#sk-barricade').onclick = () => { mode = mode === 'barricade' ? null : 'barricade'; };
   btn('#sk-tower').onclick = () => { if (towerStock.length) mode = mode === 'tower' ? null : 'tower'; };
   btn('#sk-golem').onclick = () => { if (golemStock > 0) mode = mode === 'golem' ? null : 'golem'; };
   btn('#sk-speed').onclick = () => { speed = speed >= 3 ? 1 : speed + 1; };
-  btn('#sk-start').onclick = () => { phase = 'fight'; mode = null; };
+  btn('#sk-start').onclick = () => { if (phase !== 'fight') { sfx('wave'); spellIntro(); } phase = 'fight'; mode = null; };
 
   const benchEl = btn('#bench');
   function renderBench() {
@@ -443,22 +495,69 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     flash(`${b.h.name} moves to ${slot.row === 'top' ? 'the wall top' : 'the front of the wall'}!`, 1.5);
     benchSel = null; renderBench();
   }
+  // ----- Magic Academy spells -----
+  let starfallDone = !spv('starfall');
+  function spellIntro() {
+    if (!spells.length) return;
+    flash(`🔮 Academy spells: ${spells.map(x => x.name).join(', ')}`, 2.2); sfx('heal');
+    spells.forEach((x, i) => later(i * 0.25, () => {
+      ringFx(-1.4, 0, 5 + i * 1.5, x.color, WALL_H + 0.3);
+      for (let k = 0; k < 8; k++) burst(-1.4, WALL_H + 0.3, (Math.random() - 0.5) * 16, x.color, 3, 1.5, 0.1, 1.1, 2, 2);
+    }));
+    flashA = 0.3; flashC = spells[0].color;
+  }
+  function starfall() {
+    starfallDone = true; flash('☄ Opening Starfall!', 1.6); sfx('ultCharge');
+    const live = enemies.filter(e => !e.dead && e.x < W).sort(() => Math.random() - 0.5).slice(0, 8), dmg = 70 + stage.n * 18;
+    live.forEach((t, i) => later(0.3 + i * 0.18, () => {
+      const X = wx(t.x), Z = wz(t.y), tx = t.x, ty = t.y;
+      meteorFx(X, Z, '#ffd84f', () => {
+        for (const e of [...enemies]) if (!e.dead && Math.hypot(e.x - tx, e.y - ty) < 80 + e.d.r) damage(e, dmg, 'magic');
+        boom(X, 0.8, Z, 2.2, '#ffd84f', 0.5); ringFx(X, Z, 2.6, '#fff1a0'); burst(X, 0.5, Z, '#ffd84f', 24, 6, 0.12, 0.7);
+        shake = Math.max(shake, 0.3); sfx('explosion');
+      });
+    }));
+  }
+  // JRPG-style ultimate cut-in: hero portrait slides across a diagonal band with speed lines, time slows briefly.
+  let slowT = 0;
+  function cutIn(u, name, color) {
+    const el = document.createElement('div'); el.className = 'cutin'; el.style.setProperty('--cc', color);
+    const pic = u.h.heroId ? `<img src="assets/heroes/${u.h.heroId}.png" alt="">` : '';
+    el.innerHTML = `<div class="ci-band"><div class="ci-lines"></div>${pic}<div class="ci-txt"><small>${u.h.name}</small><b>${name}</b></div></div>`;
+    container.appendChild(el); setTimeout(() => el.remove(), 1300);
+    slowT = 0.55;
+  }
+  const runeTex = makeCanvasTex(256, 256, (g, w, h) => {
+    g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineWidth = 4; const c = w / 2;
+    for (const r of [122, 100, 62]) { g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.stroke(); }
+    g.lineWidth = 3; for (let k = 0; k < 2; k++) { g.beginPath(); for (let i = 0; i <= 3; i++) { const a = k * Math.PI / 3 + i * Math.PI * 2 / 3 - Math.PI / 2; g[i ? 'lineTo' : 'moveTo'](c + Math.cos(a) * 100, c + Math.sin(a) * 100); } g.stroke(); }
+    g.font = 'bold 15px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const glyphs = 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ';
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; g.save(); g.translate(c + Math.cos(a) * 111, c + Math.sin(a) * 111); g.rotate(a + Math.PI / 2); g.fillText(glyphs[i], 0, 0); g.restore(); }
+  });
+  function runeCircle(X, Y, Z, r, color, dur = 1.2) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), fadeMat(color, 1)); m.material.map = runeTex;
+    m.position.set(X, Y + 0.06, Z);
+    addFx(m, dur, (f, k) => { const g = Math.min(1, (1 - k) * 5); m.scale.setScalar(r * (0.3 + 0.7 * g)); m.rotation.y += 0.04; m.material.opacity = Math.min(1, k * 2.5); });
+  }
   function castUlt(u) {
     const hd = HERO_DEF[u.h.heroId], color = hd?.color || JOBS[u.h.job].color, name = hd?.ult?.name || 'Ultimate';
     const P = u.obj.position;
     let tgt = null; for (const e of enemies) if (!e.dead && e.x < W && (!tgt || e.x < tgt.x)) tgt = e;
     if (u.s.heal <= 0 && !tgt) return flash('No enemies in range yet');
-    u.ult = 0; flash(`✦ ${u.h.name}: ${name}!`, 2);
+    u.ult = 0; flash(`✦ ${u.h.name}: ${name}!`, 2); sfx('ultCharge'); cutIn(u, name, color);
+    runeCircle(P.x, P.y, P.z, 1.6, color, 1.4);
+    if (tgt && u.s.heal <= 0) runeCircle(wx(tgt.x), 0, wz(tgt.y), 150 * S, color, 1.6);
     const hitIn = animate(u, 'ult', 1.4);
     // charge-up: light column + rising sparks around the hero
     pillarFx(P.x, P.z, 0.6, color); burst(P.x, P.y + 0.3, P.z, color, 30, 2.5, 0.1, 0.9, 3, 2);
     flashA = 0.25; flashC = color;
-    if (u.h.job === 'commander') { orderTime = 8; ringFx(-1.4, 0, 6, '#ffd84f', WALL_H + 0.2); for (const o of units) burst(o.obj.position.x, o.obj.position.y + 1, o.obj.position.z, '#ffd84f', 10, 2, 0.1, 0.8, 2, 2); }
+    if (u.h.job === 'commander') { sfx('order', 0.2); orderTime = 8; ringFx(-1.4, 0, 6, '#ffd84f', WALL_H + 0.2); for (const o of units) burst(o.obj.position.x, o.obj.position.y + 1, o.obj.position.z, '#ffd84f', 10, 2, 0.1, 0.8, 2, 2); }
     if (u.s.heal > 0) {
       later(hitIn, () => {
         wallHp = Math.min(wallMax, wallHp + wallMax * 0.15);
         for (const m of units) if (m.max) { m.hp = m.max; burst(m.obj.position.x, 0.5, m.obj.position.z, color, 14, 2, 0.12, 1, 3, 2); }
-        domeFx(color); floatText(-1.4, WALL_H + 2, 0, `+${Math.round(wallMax * 0.15)}`, '#7fffb0'); flashA = 0.45;
+        domeFx(color); sfx('heal'); floatText(-1.4, WALL_H + 2, 0, `+${Math.round(wallMax * 0.15)}`, '#7fffb0'); flashA = 0.45;
       });
       return;
     }
@@ -468,7 +567,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       pillarFx(X, Z, 2.4, color); boom(X, 1, Z, 2.8, color, 0.6);
       ringFx(X, Z, R2 * S, color); later(0.12, () => ringFx(X, Z, R2 * S * 1.4, '#ffffff')); later(0.24, () => ringFx(X, Z, R2 * S * 1.8, color));
       burst(X, 0.6, Z, color, 60, 9, 0.14, 0.9); burst(X, 0.6, Z, '#ffffff', 20, 6, 0.1, 0.6);
-      shake = 0.6; flashA = 0.55; flashC = color;
+      shake = 0.6; flashA = 0.55; flashC = color; sfx('ultBoom');
     };
     if (u.h.job === 'mage') later(hitIn * 0.5, () => meteorFx(X, Z, color, hit));
     else if (u.h.job === 'archer' || u.h.job === 'commander') { later(hitIn, () => rainFx(X, Z, R2 * S, color, 36, 'arrow')); later(hitIn + 0.45, hit); }
@@ -502,14 +601,14 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       if (barricades.length >= fp.barricades) return flash(`Max ${fp.barricades} barricades (upgrade at the Fort Workshop)`);
       if (!onField(x, y)) return flash('Barricades can only be placed on the open field');
       const b = { x, y: Math.min(FIELD_BOT - 45, Math.max(FIELD_TOP + 45, y)), len: 95, hp: fp.barricadeHp, max: fp.barricadeHp, obj: buildBarricade(95) };
-      b.obj.position.set(wx(b.x), 0, wz(b.y)); dyn.add(b.obj); barricades.push(b);
+      b.obj.position.set(wx(b.x), 0, wz(b.y)); dyn.add(b.obj); barricades.push(b); sfx('build');
       if (barricades.length >= fp.barricades) mode = null;
       return;
     }
     if (mode === 'tower') {
       if (!onField(x, y)) return flash('Mini towers can only be placed on the open field');
       const id = towerStock.shift(); const t = { id, g: GADGETS[id], x, y, cd: 0, obj: buildTower(id) };
-      t.obj.position.set(wx(x), 0, wz(y)); dyn.add(t.obj); towers.push(t);
+      t.obj.position.set(wx(x), 0, wz(y)); dyn.add(t.obj); towers.push(t); sfx('build');
       if (!towerStock.length) mode = null;
       return;
     }
@@ -518,18 +617,18 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       const g = GADGETS.golem, k = Math.max(1, stage.scale * 0.7);
       const gl = { x, y, hp: g.hp * k, max: g.hp * k, atk: g.atk * k, cd: 0, r: 22, obj: buildGolem(), punch: 0 };
       gl.obj.position.set(wx(x), 0, wz(y)); dyn.add(gl.obj); golems.push(gl); ringFx(wx(x), wz(y), 1.2, '#7fe6ff');
-      golemStock--; mode = null; return;
+      golemStock--; mode = null; sfx('build'); sfx('impact', 0.1); return;
     }
     if (mode === 'pit') {
       const pt = { x, y, r: 65, t: fp.trapDur, obj: new THREE.Group() };
       const hole = new THREE.Mesh(G.disc, basic('#1e140a', 0.92)); hole.scale.setScalar(65 * S); hole.position.y = 0.03; pt.obj.add(hole);
       const rim = new THREE.Mesh(G.ring, lam('#8a6a3a')); rim.scale.setScalar(65 * S); rim.position.y = 0.05; pt.obj.add(rim);
-      pt.obj.position.set(wx(x), 0, wz(y)); dyn.add(pt.obj); pits.push(pt); pitCd = 15;
+      pt.obj.position.set(wx(x), 0, wz(y)); dyn.add(pt.obj); pits.push(pt); pitCd = 15; sfx('build');
     }
     if (mode === 'cannon') {
       const from = new THREE.Vector3(-0.6, WALL_H + 0.9, 0), to = new THREE.Vector3(wx(x), 0, wz(y));
       const ball = new THREE.Mesh(G.sphere, lam('#1d1d20')); ball.scale.setScalar(0.22); dyn.add(ball);
-      boom(from.x, from.y, from.z, 0.6, '#ffd27a', 0.2);
+      boom(from.x, from.y, from.z, 0.6, '#ffd27a', 0.2); sfx('cannonFire');
       const dmg = fp.cannonDmg * Math.max(1, stage.scale * 0.8);
       shots.push({ cannon: true, from, to, t: 0, dur: 0.55, obj: ball, x, y, dmg });
       cannonCd = fp.cannonCd;
@@ -558,11 +657,12 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     for (let i = pending.length - 1; i >= 0; i--) { const p = pending[i]; p.t -= dt; if (p.t <= 0) { pending.splice(i, 1); p.fn(); } }
     if (phase === 'prep') return;
     time += dt;
+    if (!starfallDone && (enemies.filter(e => !e.dead && e.x < W - 60).length >= 6 || time > 14)) starfall();
     while (queue.length && queue[0].t <= time) spawn(queue.shift());
     orderTime = Math.max(0, orderTime - dt); orderCd = Math.max(0, orderCd - dt);
     pitCd = Math.max(0, pitCd - dt); cannonCd = Math.max(0, cannonCd - dt);
     const hps = healPerSec();
-    wallHp = Math.min(wallMax, wallHp + (hps + (bl === 'solenneGrace' ? 3 : 0)) * dt);
+    wallHp = Math.min(wallMax, wallHp + (hps + (bl === 'solenneGrace' ? 3 : 0) + wallMax * spv('regen')) * dt);
     for (const u of units) if (u.max) u.hp = Math.min(u.max, u.hp + (hps * 0.5 + 1) * dt);
     for (const p of pits) p.t -= dt;
 
@@ -571,7 +671,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       e.phase += dt * (4 + e.d.speed / 20); e.hitT = Math.max(0, e.hitT - dt);
       const inPit = !e.d.flying && pits.some(p => p.t > 0 && Math.hypot(p.x - e.x, p.y - e.y) < p.r);
       if (inPit) { e.hp -= fp.trapDps * dt * stage.scale; if (e.hp <= 0) { kill(e); continue; } }
-      const sp = e.d.speed * (inPit ? 1 - fp.trapSlow : 1);
+      const sp = e.d.speed * (inPit ? 1 - fp.trapSlow : 1) * (1 - spv('slow'));
       const stopX = WALL_X + e.d.r;
       const blk = e.d.flying ? null : blocker(e);
       e.attacking = false;
@@ -595,27 +695,27 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       } else if (e.x > stopX) { e.x -= sp * dt; e.dir = 0; }
       else {
         e.attacking = true; e.atkCd -= dt;
-        if (e.atkCd <= 0) { e.atkCd = e.d.boss ? 1.6 : 1.1; wallHp -= e.atk * (1 - defRed); boom(0.1, e.d.flying ? 2.6 : 0.8, wz(e.y), 0.35, '#ff5040', 0.2); }
+        if (e.atkCd <= 0) { e.atkCd = e.d.boss ? 1.6 : 1.1; wallHp -= e.atk * (1 - defRed) * (1 - spv('wallDmgRed')); sfx('wallHit'); boom(0.1, e.d.flying ? 2.6 : 0.8, wz(e.y), 0.35, '#ff5040', 0.2); }
       }
     }
     for (let i = barricades.length - 1; i >= 0; i--) if (barricades[i].hp <= 0) { const b = barricades[i]; boom(wx(b.x), 0.5, wz(b.y), 1, '#a0703a'); dyn.remove(b.obj); barricades.splice(i, 1); }
     for (let i = golems.length - 1; i >= 0; i--) if (golems[i].hp <= 0) { const g = golems[i]; boom(wx(g.x), 1, wz(g.y), 1.3, '#a0a0aa'); dyn.remove(g.obj); golems.splice(i, 1); }
     for (const u of [...units]) if (u.max && u.hp <= 0) {
-      boom(u.obj.position.x, 1, u.obj.position.z, 0.8, '#ff6b6b'); flash(`${u.h.name} is down! Swap in a reserve hero.`, 2);
+      boom(u.obj.position.x, 1, u.obj.position.z, 0.8, '#ff6b6b'); flash(`${u.h.name} is down! Swap in a reserve hero.`, 2); sfx('heroDown');
       undeploy(u); bench.push({ h: u.h, down: true }); renderBench();
     }
 
     for (const g of golems) {
       g.cd -= dt; g.punch = Math.max(0, g.punch - dt); if (g.cd > 0) continue;
       const near = enemies.filter(e => !e.dead && !e.d.flying && Math.hypot(e.x - g.x, e.y - g.y) < g.r + e.d.r + 20);
-      if (near.length) { g.cd = 1.2; g.punch = 0.25; near.slice(0, 3).forEach(e => damage(e, g.atk, 'phys')); slashFx(wx(g.x) + 0.8, 1, wz(g.y), '#cfeaff'); }
+      if (near.length) { g.cd = 1.2; g.punch = 0.25; near.slice(0, 3).forEach(e => damage(e, g.atk, 'phys')); sfx('impact'); slashFx(wx(g.x) + 0.8, 1, wz(g.y), '#cfeaff'); }
     }
     for (const t of towers) {
       t.cd -= dt; if (t.cd > 0) continue;
       let best = null, bd = 1e9;
       for (const e of enemies) { if (e.dead || e.x > W) continue; const d = Math.hypot(e.x - t.x, e.y - t.y); if (d <= t.g.range && d < bd) { bd = d; best = e; } }
       if (!best) continue;
-      t.cd = 1 / t.g.rate;
+      t.cd = 1 / t.g.rate; sfx(t.g.dmgType === 'magic' ? 'magic' : 'arrow');
       const m = new THREE.Mesh(t.g.splash ? G.sphere : G.arrow, basic(t.g.dmgType === 'magic' ? '#b48cff' : '#ffe9a8')); if (t.g.splash) m.scale.setScalar(0.18);
       m.position.set(wx(t.x), 2.3, wz(t.y)); dyn.add(m);
       shots.push({ obj: m, tgt: best, dmg: t.g.atk * Math.max(1, stage.scale * 0.8), type: t.g.dmgType, splash: t.g.splash || 0, color: '#b48cff' });
@@ -635,11 +735,17 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       }
       if (!best) continue;
       u.cd = 1 / (u.s.rate * rate); u.lunge = 0.2;
-      u.ult = Math.min(ULT_MAX, u.ult + 1);
+      u.ult = Math.min(ULT_MAX, u.ult + 1 + spv('ultGain'));
       const dmg = u.s.atk * (1 + atkBonus) * (best.d.boss && u.h.traits?.includes('giantSlayer') ? 1.25 : 1);
       const hitIn = animate(u, 'attack', u.cd * 0.95), tgt = best;
-      if (u.s.melee) later(hitIn, () => { if (tgt.dead) return; damage(tgt, dmg, 'phys'); const p = ePos(tgt); slashFx(p.x - 0.2, p.y, p.z, heroColor(u)); burst(p.x, p.y, p.z, heroColor(u), 6, 3, 0.08, 0.3); });
-      else later(hitIn, () => { if (!tgt.dead && units.includes(u)) shoot(u, tgt, dmg, (u.slot.row === 'top' ? WALL_H : 0) + 1.1); });
+      if (u.s.melee) {
+        const thrust = /spear|lance|halberd|pitchfork|rapier/i.test(HERO_DEF[u.h.heroId]?.weapon || '');
+        sfx('swing', Math.max(0, hitIn - 0.12) / speed);
+        later(hitIn, () => {
+          if (tgt.dead) return; damage(tgt, dmg, 'phys'); const p = ePos(tgt), c = heroColor(u);
+          auraFx(u, p, auraColor(u), thrust); slashFx(p.x - 0.2, p.y, p.z, c); sfx(thrust ? 'thrust' : 'slash'); sfx('aura');
+        });
+      } else later(hitIn, () => { if (!tgt.dead && units.includes(u)) { shoot(u, tgt, dmg, (u.slot.row === 'top' ? WALL_H : 0) + 1.1); sfx(u.s.dmgType === 'magic' ? 'magic' : 'arrow'); } });
     }
 
     for (const s of shots) {
@@ -650,15 +756,15 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
           s.done = true;
           for (const e of enemies) if (Math.hypot(e.x - s.x, e.y - s.y) < fp.cannonR + e.d.r) damage(e, s.dmg, 'phys');
           boom(s.to.x, 0.4, s.to.z, fp.cannonR * S, '#ffb347', 0.45); ringFx(s.to.x, s.to.z, fp.cannonR * S, '#ffd27a');
-          burst(s.to.x, 0.4, s.to.z, '#ff8a3d', 26, 6, 0.16, 0.7); burst(s.to.x, 0.4, s.to.z, '#555555', 12, 2, 0.35, 1, 1.5); shake = Math.max(shake, 0.35);
+          burst(s.to.x, 0.4, s.to.z, '#ff8a3d', 26, 6, 0.16, 0.7); burst(s.to.x, 0.4, s.to.z, '#555555', 12, 2, 0.35, 1, 1.5); shake = Math.max(shake, 0.35); sfx('explosion');
         }
         continue;
       }
       const t = s.tgt, to = ePos(t), d = to.distanceTo(s.obj.position), v = 19 * dt;
       if (d <= v || t.dead) {
         s.done = true;
-        if (s.splash) { for (const e of enemies) if (!e.dead && Math.hypot(e.x - t.x, e.y - t.y) < s.splash + e.d.r) damage(e, s.dmg, s.type); boom(to.x, to.y, to.z, s.splash * S, s.color || '#ff8a3d', 0.3); burst(to.x, to.y, to.z, s.color || '#ff8a3d', 10, 4, 0.1, 0.45); }
-        else if (!t.dead) { damage(t, s.dmg, s.type); burst(to.x, to.y, to.z, s.color || '#ffe9a8', 4, 2.5, 0.07, 0.25); }
+        if (s.splash) { for (const e of enemies) if (!e.dead && Math.hypot(e.x - t.x, e.y - t.y) < s.splash + e.d.r) damage(e, s.dmg, s.type); boom(to.x, to.y, to.z, s.splash * S, s.color || '#ff8a3d', 0.3); sfx('zap'); burst(to.x, to.y, to.z, s.color || '#ff8a3d', 10, 4, 0.1, 0.45); }
+        else if (!t.dead) { damage(t, s.dmg, s.type); sfx(s.type === 'magic' ? 'zap' : 'impact'); burst(to.x, to.y, to.z, s.color || '#ffe9a8', 4, 2.5, 0.07, 0.25); }
       } else { s.obj.lookAt(to); s.obj.rotateY(Math.PI / 2); s.obj.position.addScaledVector(to.sub(s.obj.position).normalize(), v); if (s.trail && Math.random() < 0.7) burst(s.obj.position.x, s.obj.position.y, s.obj.position.z, s.color, 1, 0.4, 0.09, 0.3, 0, 0.2); }
     }
     for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
@@ -671,7 +777,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
   }
 
   function end(win) {
-    ended = true;
+    ended = true; sfx(win ? 'win' : 'lose');
     R.overlay.onclick = null;
     onEnd({ win, kills, xpPool, stones, wallHp: Math.max(0, wallHp), wallMax, totalEnemies, golemsUsed: (gadgets?.golems || 0) - golemStock, fought: [...fought] });
   }
@@ -780,12 +886,13 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
 
   function frame(now) {
     if (ended) return;
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    let dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (slowT > 0) { slowT -= dt; dt *= 0.3; }
     for (let i = 0; i < speed && !ended; i++) update(dt);
     fit(); sync(dt * Math.min(speed, 3)); R.renderer.render(scene, camera); drawOverlay(); hud();
     if (!ended) requestAnimationFrame(frame);
   }
-  if (location.search.includes('debug')) window.__B = { units, enemies, castUlt, slots };
+  if (location.search.includes('debug')) window.__B = { units, enemies, castUlt, slots, spells, wall: () => [wallHp, wallMax], sf: () => starfallDone };
   requestAnimationFrame(frame);
   return { synergies: syn, defRed };
 }

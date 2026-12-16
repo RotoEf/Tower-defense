@@ -101,7 +101,22 @@ export const BUILDINGS = {
   blacksmith: { name: 'Blacksmith',        img: 'blacksmith', start: 0, max: 3, cost: l => 400 * (l + 1), desc: l => `Enhance up to +${maxPlus(l)}. ${l >= 2 ? 'Forge Rare' + (l >= 3 ? ' & Epic weapons.' : ' weapons.') : 'Lv2: forging.'}` },
   church:     { name: 'Church of Solenne',    img: 'church',     start: 0, max: 3, cost: l => 300 * (l + 1), desc: l => `Heal injured heroes. Cost -${(l - 1) * 20}%.` },
   arena:      { name: 'Training Arena',     img: 'arena',      start: 0, max: 5, cost: l => 350 * (l + 1), desc: l => `Reserve heroes gain +${arenaXp(l, 1)} XP (+ bonus per stage) every stage.` },
+  academy:    { name: 'Magic Academy',      img: 'academy',    start: 0, max: 5, cost: l => 400 * (l + 1), desc: l => `Spend Magic Stones on support spells for the next battle. ${academySlots(l)} spell slot(s), ${SPELL_LIST.filter(x => x.lv <= l).length} spells known.` },
 };
+export const academySlots = l => l ? Math.min(3, Math.ceil(l / 2) + (l >= 5 ? 1 : 0)) : 0;
+// Magic Academy: support spells paid with Magic Stones, active for the NEXT battle only.
+export const SPELLS = {
+  keenEdge:   { name: 'Keen Edge',        icon: '⚔', lv: 1, cost: { small: 15 }, color: '#ff9a4d', atk: 0.15,     desc: 'Heroes deal +15% damage.' },
+  stoneWard:  { name: 'Stone Ward',       icon: '🛡', lv: 1, cost: { small: 15 }, color: '#9fc4ff', wallDmgRed: 0.15, desc: 'The wall takes -15% damage.' },
+  hasteRune:  { name: 'Haste Rune',       icon: '💨', lv: 2, cost: { small: 25 }, color: '#7fffd0', rate: 0.15,     desc: 'Heroes attack 15% faster.' },
+  manaSurge:  { name: 'Mana Surge',       icon: '✦', lv: 2, cost: { small: 30 }, color: '#c77dff', ultGain: 0.5,   desc: 'Ultimates charge 50% faster.' },
+  frostField: { name: 'Frost Field',      icon: '❄', lv: 3, cost: { small: 40 }, color: '#8fe3ff', slow: 0.2,      desc: 'Enemies move 20% slower.' },
+  aegis:      { name: 'Arcane Aegis',     icon: '🔰', lv: 3, cost: { large: 1 }, color: '#6fb6ff', wallHp: 0.25,    desc: 'The wall gets +25% max HP.' },
+  starfall:   { name: 'Opening Starfall', icon: '☄', lv: 4, cost: { large: 2 }, color: '#ffd84f', starfall: 1,     desc: 'Stars rain down on the first big group of enemies.' },
+  dawnLight:  { name: 'Dawn Light',       icon: '☀', lv: 5, cost: { large: 2 }, color: '#fff1a0', regen: 0.01,     desc: 'The wall heals 1% of max HP every second.' },
+};
+export const SPELL_LIST = Object.entries(SPELLS).map(([id, s]) => ({ id, ...s }));
+export const spellCostText = c => [c.small && `${c.small} small`, c.large && `${c.large} large`].filter(Boolean).join(' + ') + ' stones';
 export const maxPlus = l => [0, 3, 5, 7][l] || 0;
 export const arenaXp = (l, stage) => l ? 15 * l + stage * 3 * l : 0;
 
