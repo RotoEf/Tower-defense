@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 import { clone as skClone } from '../vendor/jsm/utils/SkeletonUtils.js';
-import { ENEMIES, computeSynergies, JOBS } from './data.js';
+import { ENEMIES, computeSynergies, JOBS, MONSTER_TRAITS } from './data.js';
 import { heroStats } from './state.js';
 import { fortParams, GADGETS } from './economy.js';
 import { HEROES } from './heroes.js';
@@ -18,7 +18,7 @@ const TOP_Z = [-4.5, -1.5, 1.5, 4.5], GROUND_Z = [-3, 0, 3];
 const ULT_MAX = 14;
 const CAM = { x: 8.6, y: 13, z: 21, lx: 9.2, lz: -1 };
 const MODELS = new Set(['webRunner', 'webBreaker', 'hollowMail', 'bogBat', 'bogGhoul', 'shadowWolf', 'mistWraith', 'ashwebQueen',
-  'boneBishop', 'runeGolem', 'mireWyvern', 'selvira']);
+  'boneBishop', 'runeGolem', 'mireWyvern', 'selvira', 'gargoyle', 'werewolf', 'goblin', 'vampire', 'dragonkin']);
 // Heroes with a rigged, animated model (attack clip inside; idle + ultimate clips shared from anim_shared.glb)
 const RIGGED = new Set(['rowan', 'brannoc', 'ilsa', 'merrow', 'calla', 'pip', 'tamsin', 'oskar']);
 const HERO_DEF = Object.fromEntries(HEROES.map(h => [h.id, h]));
@@ -57,6 +57,13 @@ function loadShared() {
   return sharedClips;
 }
 function tex(src) { if (!texCache[src]) { texCache[src] = new THREE.TextureLoader().load(src); texCache[src].colorSpace = THREE.SRGBColorSpace; } return texCache[src]; }
+// Variant monsters reuse a model with a colour tint (materials are cloned so the original stays untouched)
+export function tintModel(m, tint) {
+  if (!tint) return m;
+  const c = new THREE.Color(tint);
+  m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.copy(c); } });
+  return m;
+}
 export function preloadArt() { for (const id of MODELS) loadModel(id); for (const id of RIGGED) loadRig(id); loadShared(); }
 
 // ---------- renderer & static world (built once) ----------
@@ -514,11 +521,13 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     e.obj.position.set(wx(e.x), 0, wz(e.y));
     const shadow = new THREE.Mesh(G.disc, basic('#000000', 0.25)); shadow.scale.setScalar(d.r * S * 1.2); shadow.position.y = 0.02; e.obj.add(shadow);
     const body = new THREE.Group(); body.name = 'body'; e.obj.add(body);
-    loadModel(q.type).then(t => {
+    loadModel(d.model || q.type).then(t => {
       if (!t) { const fm = lam('#3a2f40'); e.mats.push(fm); body.add(mesh(new THREE.DodecahedronGeometry(hgt / 2), fm, 0, hgt / 2, 0)); return; }
-      const m = t.clone(); m.scale.multiplyScalar(hgt); m.rotation.y = -Math.PI / 2 + 0.45; body.add(m);
+      const m = tintModel(t.clone(), d.tint); m.scale.multiplyScalar(hgt); m.rotation.y = -Math.PI / 2 + 0.45; body.add(m);
       m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); e.mats.push(o.material); } }); // own materials so hits can flash this enemy only
     });
+    e.trait = d.trait; e.tt = 1 + Math.random() * 2; e.first = true;
+    if (q.at) { e.x = q.at.x + (Math.random() - 0.5) * 40; e.y = Math.max(FIELD_TOP + 12, Math.min(FIELD_BOT - 12, q.at.y + (Math.random() - 0.5) * 60)); }
     dyn.add(e.obj); enemies.push(e);
   }
   function kill(e) {
@@ -531,7 +540,8 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
   }
   function damage(e, amount, type) {
     if (e.dead) return;
-    const res = type === 'magic' ? e.d.magRes : e.d.physRes, dmg = amount * (1 - res);
+    if (e.trait === 'ethereal' && type !== 'magic' && Math.random() < 0.35) { if (Math.random() < 0.3) floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.4, e.obj.position.z, 'MISS', '#aab'); return; }
+    const res = type === 'magic' ? e.d.magRes : e.d.physRes, dmg = amount * (1 - res) * (e.stone ? 0.15 : 1);
     e.hp -= dmg; e.hitT = 0.18; e.flash = 1; if (type !== 'magic') e.flashC.set('#ffffff');
     const big = dmg >= e.max * 0.2 || e.hp <= 0;
     floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.4, e.obj.position.z, Math.round(dmg) + (big ? '!' : ''),
@@ -738,6 +748,34 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     shots.push({ obj: m, tgt: best, dmg, type: u.s.dmgType, splash: u.s.splash ? u.s.splash * (1 + splashBonus) : 0, color, trail: magic, magic, spd: 7 });
   }
 
+  // Attack strength of one monster hit, with its trait (ambush strikes twice, dive bombs double on the first hit)
+  function hitPower(e) {
+    let a = e.atk * (e.mAtk || 1);
+    if (e.trait === 'ambush' && Math.random() < 0.25) { a *= 2; floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.5, e.obj.position.z, 'AMBUSH', '#ffd27a'); }
+    if (e.trait === 'dive' && e.first) { a *= 2; e.first = false; floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.5, e.obj.position.z, 'DIVE!', '#ffd27a'); }
+    if (e.trait === 'explode') a *= 5;
+    return a;
+  }
+  function afterHit(e, a) {
+    if (e.trait === 'lifesteal' || e.trait === 'bloodLord') { e.hp = Math.min(e.max, e.hp + a * 0.6); burst(e.obj.position.x, 1, e.obj.position.z, '#ff2040', 6, 1.5, 0.1, 0.5, 2, 1); }
+    if (e.trait === 'explode') { boom(e.obj.position.x, 0.8, e.obj.position.z, 2.2, '#ff8a3d', 0.4); burst(e.obj.position.x, 0.8, e.obj.position.z, '#ffb347', 24, 5, 0.14, 0.6); sfx('explosion'); shake = Math.max(shake, 0.3); kill(e); }
+  }
+  // Timed traits: healing, summoning, stone skin, regeneration
+  function traitTick(e, dt) {
+    const t = e.trait; if (!t) return;
+    if (t === 'regen') e.hp = Math.min(e.max, e.hp + e.max * 0.025 * dt);
+    if (t === 'bloodMoon') e.hp = Math.min(e.max, e.hp + e.max * 0.006 * dt);
+    e.tt -= dt;
+    if (t === 'stoneSkin') { const st = (time + e.phase) % 6 < 1.8; if (st && !e.stone) floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.6, e.obj.position.z, 'STONE SKIN', '#c0c0c8'); e.stone = st; }
+    if (e.tt > 0) return;
+    const P = e.obj.position;
+    if (t === 'mender') { e.tt = 2.5; let n = 0; for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < 130 && o.hp < o.max) { o.hp = Math.min(o.max, o.hp + o.max * 0.08); n++; } if (n) { ringFx(P.x, P.z, 4, '#7fffb0'); burst(P.x, 1.2, P.z, '#7fffb0', 10, 2, 0.1, 0.6, 2, 2); } }
+    else if (t === 'necro') { e.tt = 8; for (const o of enemies) if (!o.dead) o.hp = Math.min(o.max, o.hp + o.max * 0.1); ringFx(P.x, P.z, 8, '#b06bff'); flash('☠ Bone Bishop: Necromancy heals the horde!', 1.4); }
+    else if (t === 'brood' && e.x < W) { e.tt = 7; for (let i = 0; i < 2; i++) spawn({ type: 'webRunner', at: { x: e.x, y: e.y } }); burst(P.x, 0.5, P.z, '#b06bff', 14, 2, 0.12, 0.6); }
+    else if (t === 'bloodLord' && e.x < W) { e.tt = 8; for (let i = 0; i < 2; i++) spawn({ type: 'bogBat', at: { x: e.x, y: e.y } }); burst(P.x, 1.5, P.z, '#ff2040', 14, 2, 0.12, 0.6); }
+    else e.tt = 99;
+  }
+
   function update(dt) {
     bannerT = Math.max(0, bannerT - dt);
     for (let i = pending.length - 1; i >= 0; i--) { const p = pending[i]; p.t -= dt; if (p.t <= 0) { pending.splice(i, 1); p.fn(); } }
@@ -752,22 +790,34 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     for (const u of units) if (u.max) u.hp = Math.min(u.max, u.hp + (hps * 0.5 + 1) * dt);
     for (const p of pits) p.t -= dt;
 
+    // ----- monster traits (shared counts for this frame) -----
+    const alive = enemies.filter(e => !e.dead);
+    const spiders = alive.filter(e => e.d.family === 'spider').length, wolves = alive.filter(e => e.type === 'shadowWolf' || e.type === 'werewolf').length;
+    const warcry = alive.some(e => e.trait === 'warcry');
     for (const e of enemies) {
       if (e.dead) continue;
       e.phase += dt * (4 + e.d.speed / 20); e.hitT = Math.max(0, e.hitT - dt);
+      traitTick(e, dt);
+      let tSpd = warcry ? 1.2 : 1;
+      e.mAtk = warcry ? 1.2 : 1;
+      if (e.trait === 'swarm') e.mAtk *= 1 + Math.min(0.5, 0.08 * (spiders - 1));
+      if (e.trait === 'pack' && wolves >= 3) { tSpd *= 1.25; e.mAtk *= 1.25; }
+      if ((e.trait === 'rage' || e.trait === 'bloodMoon') && e.hp < e.max / 2) { tSpd *= 1.5; e.mAtk *= 1.5; if (!e.raged) { e.raged = true; floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.6, e.obj.position.z, 'BLOOD RAGE', '#ff4040'); burst(e.obj.position.x, 1, e.obj.position.z, '#ff3030', 16, 3, 0.12, 0.6); } }
       const inPit = !e.d.flying && pits.some(p => p.t > 0 && Math.hypot(p.x - e.x, p.y - e.y) < p.r);
       if (inPit) { e.hp -= fp.trapDps * dt * stage.scale; if (e.hp <= 0) { kill(e); continue; } }
-      const sp = e.d.speed * (inPit ? 1 - fp.trapSlow : 1) * (1 - spv('slow'));
-      const stopX = WALL_X + e.d.r;
+      const sp = e.d.speed * tSpd * (e.trait === 'unstoppable' ? 1 : (inPit ? 1 - fp.trapSlow : 1) * (1 - spv('slow')));
+      const stopX = WALL_X + e.d.r + (e.trait === 'breath' ? 150 : 0);
       const blk = e.d.flying ? null : blocker(e);
       e.attacking = false;
       if (blk && (blk.kind === 'g' || blk.kind === 'u')) {
         e.attacking = true; e.atkCd -= dt;
         if (e.atkCd <= 0) {
           e.atkCd = e.d.boss ? 1.6 : 1.1;
-          if (blk.kind === 'g') blk.o.hp -= e.atk;
-          else { const u = blk.o, red = Math.min(0.7, u.s.def * (1 + defBonus) / (u.s.def * (1 + defBonus) + 50)); u.hp -= e.atk * (1 - red);
-            floatText(u.obj.position.x, 2.1, u.obj.position.z, Math.round(e.atk * (1 - red)), '#ff6b6b'); }
+          const a = hitPower(e);
+          if (blk.kind === 'g') blk.o.hp -= a;
+          else { const u = blk.o, red = Math.min(0.7, u.s.def * (1 + defBonus) / (u.s.def * (1 + defBonus) + 50)); u.hp -= a * (1 - red);
+            floatText(u.obj.position.x, 2.1, u.obj.position.z, Math.round(a * (1 - red)), '#ff6b6b'); }
+          afterHit(e, a);
         }
       } else if (blk) {
         const b = blk.o;
@@ -776,12 +826,17 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
         if (e.dir > 0 && blk.bot > FIELD_BOT) e.dir = -1;
         if (e.d.breaker || e.d.boss || (blk.top < FIELD_TOP && blk.bot > FIELD_BOT)) {
           e.attacking = true; e.atkCd -= dt;
-          if (e.atkCd <= 0) { e.atkCd = 1; b.hp -= e.atk; }
+          if (e.atkCd <= 0) { e.atkCd = 1; const a = hitPower(e); b.hp -= a; afterHit(e, a); }
         } else e.y += e.dir * sp * dt;
       } else if (e.x > stopX) { e.x -= sp * dt; e.dir = 0; }
       else {
         e.attacking = true; e.atkCd -= dt;
-        if (e.atkCd <= 0) { e.atkCd = e.d.boss ? 1.6 : 1.1; wallHp -= e.atk * (1 - defRed) * (1 - spv('wallDmgRed')); sfx('wallHit'); boom(0.1, e.d.flying ? 2.6 : 0.8, wz(e.y), 0.35, '#ff5040', 0.2); }
+        if (e.atkCd <= 0) {
+          e.atkCd = e.d.boss ? 1.6 : 1.1; const a = hitPower(e) * (e.trait === 'venom' ? 1.4 : 1);
+          wallHp -= a * (1 - defRed) * (1 - spv('wallDmgRed')); sfx('wallHit'); boom(0.1, e.d.flying ? 2.6 : 0.8, wz(e.y), 0.35, e.trait === 'venom' ? '#8dff6a' : '#ff5040', 0.2);
+          if (e.trait === 'breath' || e.trait === 'skyTyrant') { const o = e.obj.position; for (let i = 0; i < 6; i++) later(i * 0.04, () => burst(o.x - 0.6 - i * 0.6 * (o.x / 6), (e.d.flying ? 2.4 : 1) , o.z, '#ff7a2a', 4, 1.2, 0.18, 0.35, 0, 0.3)); }
+          afterHit(e, a);
+        }
       }
     }
     for (let i = barricades.length - 1; i >= 0; i--) if (barricades[i].hp <= 0) { const b = barricades[i]; boom(wx(b.x), 0.5, wz(b.y), 1, '#a0703a'); dyn.remove(b.obj); barricades.splice(i, 1); }

@@ -253,3 +253,8 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
   .dtop { font-size: .75rem; } #d-order > * { width: 22px; height: 22px; } #d-order > :first-child { width: 30px; height: 30px; }
 }
 body:has(#dungeon:not(.hidden)) #sfx-toggle { top: 40px; bottom: auto; left: auto; right: 10px; }
+#d-loot { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; background: rgba(14, 10, 24, .9); border: 2px solid #ffd84f; border-radius: 12px; padding: 10px 22px; text-align: center; box-shadow: 0 0 30px #ffd84f88; }
+#d-loot small { display: block; color: #ffe9a8; letter-spacing: 2px; font-size: .75rem; }
+#d-loot b { font-size: 1.25rem; text-shadow: 0 0 10px currentColor; }
+#d-loot.show { animation: lootPop 1.8s ease-out forwards; }
+@keyframes lootPop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }
