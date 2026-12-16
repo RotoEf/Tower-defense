@@ -172,7 +172,7 @@ function fit() {
   R.overlay.width = w * dpr; R.overlay.height = h * dpr; R.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   R.camera.aspect = w / h; R.camera.updateProjectionMatrix();
 }
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), X_AXIS = new THREE.Vector3(1, 0, 0);
 function toScreen(x, y, z) { _v.set(x, y, z).project(R.camera); return [(_v.x + 1) / 2 * R.w, (1 - _v.y) / 2 * R.h, _v.z]; }
 
 // ---------- small 3D helpers ----------
@@ -414,11 +414,92 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     addFx(sw, 0.3, (f, k) => { sw.scale.setScalar(0.25 + (1 - k) * 1.1); sw.material.opacity = 0.9 * k; });
     burst(tp.x, tp.y, tp.z, color, 12, 4.5, 0.09, 0.35); burst(tp.x, tp.y, tp.z, '#ffffff', 5, 3, 0.06, 0.25);
   }
+  // ===== Magic attack: charge -> core -> trail -> burst + sparks -> reaction -> sound -> damage number =====
+  const spriteMats = {};
+  const glowMat = c => spriteMats[c] || (spriteMats[c] = new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const ringV = new THREE.TorusGeometry(1, 0.045, 6, 40); // ring in the XY plane, turned to face the camera
+  const lighter = (c, l = 0.85) => { const k = new THREE.Color(c), hsl = {}; k.getHSL(hsl); k.setHSL(hsl.h, hsl.s, Math.max(hsl.l, l)); return '#' + k.getHexString(); };
+  function glowSprite(color, size, own) {
+    const sp = new THREE.Sprite(own ? new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }) : glowMat(color));
+    sp.scale.setScalar(size); return sp;
+  }
+  // 1. CHARGE: energy gathers at the caster's hand while the cast animation winds up.
+  function chargeFx(P, dur, color) {
+    const orb = glowSprite(color, 0.1, true); orb.position.copy(P);
+    addFx(orb, dur, (f, k) => { const g = 1 - k; orb.scale.setScalar(0.15 + g * 0.9 + Math.sin(time * 60) * 0.06); orb.material.opacity = 0.4 + g * 0.6; });
+    const core = glowSprite('#ffffff', 0.1, true); core.position.copy(P);
+    addFx(core, dur, (f, k) => { core.scale.setScalar(0.05 + (1 - k) * 0.35); });
+    const rune = new THREE.Mesh(ringV, fadeMat(color, 0.9)); rune.position.copy(P); rune.quaternion.copy(camera.quaternion);
+    addFx(rune, dur, (f, k) => { rune.scale.setScalar(0.25 + k * 0.6); rune.material.opacity = 0.9 * (1 - k * 0.6); rune.rotateZ(0.15); });
+    const waves = 3, n = 6;
+    for (let w = 0; w < waves; w++) later(dur * w / waves * 0.8, () => {
+      const life = Math.max(0.12, dur * 0.45);
+      for (let i = 0; i < n; i++) {
+        if (parts.length > 900) break;
+        const d = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(0.7 + Math.random() * 0.5);
+        const m = new THREE.Mesh(G.sphere, glow(i % 2 ? color : lighter(color))); m.position.copy(P).add(d); m.scale.setScalar(0.06); dyn.add(m);
+        parts.push({ m, v: d.clone().multiplyScalar(-1 / life), t: life, life, s: 0.06, grav: 0, grow: true });
+      }
+    });
+  }
+  // 2. CORE: white-hot centre + coloured glow + a small spinning ring.
+  function magicCore(color, big) {
+    const g = new THREE.Group(), k = big ? 1.25 : 1;
+    const c = new THREE.Mesh(G.sphere, basic('#ffffff')); c.scale.setScalar(0.11 * k); g.add(c);
+    g.add(glowSprite(color, 0.95 * k), glowSprite(lighter(color), 0.45 * k));
+    const r = new THREE.Mesh(ringV, fadeMat(lighter(color, 0.7), 0.9)); r.scale.setScalar(0.28 * k); r.name = 'spin'; g.add(r);
+    return g;
+  }
+  // 3. TRAIL: shrinking glow sprites left behind + a few drifting sparkles.
+  function magicTrail(s) {
+    const p = s.obj.position;
+    if (parts.length < 900) {
+      const sp = glowSprite(s.color, 0.75); sp.position.copy(p); dyn.add(sp);
+      parts.push({ m: sp, v: new THREE.Vector3(), t: 0.28, life: 0.28, s: 0.75, grav: 0 });
+      if (s.last) { // fill the gap between frames so the trail stays continuous at high speed
+        const mid = glowSprite(s.color, 0.5); mid.position.lerpVectors(p, s.last, 0.5); dyn.add(mid);
+        parts.push({ m: mid, v: new THREE.Vector3(), t: 0.2, life: 0.2, s: 0.5, grav: 0 });
+      }
+    }
+    if (Math.random() < 0.6) burst(p.x, p.y, p.z, lighter(s.color), 1, 0.8, 0.05, 0.4, -1, 0.5);
+    s.last = p.clone();
+  }
+  // 4. BURST + SPARKS: white flash, coloured bloom, camera-facing shockwave, ground ring, flying spark streaks, embers.
+  function sparks(P, color, n, spd = 9) {
+    for (let i = 0; i < n; i++) {
+      if (parts.length > 900) break;
+      const m = new THREE.Mesh(G.arrow, glow(i % 3 ? color : '#ffffff')); m.position.copy(P); dyn.add(m);
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9 - 0.15, Math.random() - 0.5).normalize().multiplyScalar(spd * (0.5 + Math.random() * 0.7));
+      parts.push({ m, v, t: 0.35 + Math.random() * 0.2, life: 0.5, s: 1, grav: -14, streak: true });
+    }
+  }
+  function magicHitFx(P, color, r = 1, big = false) {
+    const fl = glowSprite('#ffffff', 0.1, true); fl.position.copy(P); fl.renderOrder = 6;
+    addFx(fl, 0.14, (f, k) => { fl.scale.setScalar(r * (1.2 + (1 - k) * 1.8)); fl.material.opacity = k; });
+    const bl = glowSprite(color, 0.1, true); bl.position.copy(P);
+    addFx(bl, 0.38, (f, k) => { bl.scale.setScalar(r * (1.5 + (1 - k) * 2.2)); bl.material.opacity = k * 0.9; });
+    const sw = new THREE.Mesh(ringV, fadeMat(lighter(color), 1)); sw.position.copy(P); sw.quaternion.copy(camera.quaternion);
+    addFx(sw, 0.32, (f, k) => { sw.scale.setScalar(r * (0.3 + (1 - k) * 1.9)); sw.material.opacity = k; });
+    const gr = new THREE.Mesh(G.ring, fadeMat(color, 0.8)); gr.position.set(P.x, 0.08, P.z);
+    addFx(gr, 0.45, (f, k) => { gr.scale.setScalar(r * (0.3 + (1 - k) * 1.6)); gr.material.opacity = 0.8 * k; });
+    sparks(P, lighter(color), big ? 18 : 11, big ? 11 : 8);
+    burst(P.x, P.y, P.z, color, big ? 14 : 8, 2.5, 0.09, 0.7, 1.2, 1); // embers floating up
+  }
+  // 5. REACTION: enemy flashes the spell colour, gets knocked back and squashed; a tiny hit-stop sells the impact.
+  let hitStop = 0, hitStopCd = 0;
+  function react(e, color, push) {
+    e.flash = 1; e.flashC.set(lighter(color, 0.6)); e.numC = lighter(color, 0.72); e.hitT = 0.22;
+    if (!e.d.boss) { e.kb = 0.18; e.x += push * (e.d.flying ? 1.3 : 1); }
+  }
+  function doHitStop(t) { if (hitStopCd <= 0) { hitStop = t; hitStopCd = 0.35; } }
   function gemFx(X, Y, Z) {
     const m = new THREE.Mesh(G.gem, basic('#c77dff', 1)); m.position.set(X, Y, Z);
     addFx(m, 0.7, (f, k) => { m.position.y = Y + (1 - k) * 1.4; m.rotation.y += 0.2; m.material.opacity = k; });
   }
-  function floatText(X, Y, Z, txt, color) { texts.push({ X, Y, Z, txt, color, t: 0.7 }); }
+  // Floating numbers: pop in big, settle, drift up in a small arc and fade. size>1 for big hits.
+  function floatText(X, Y, Z, txt, color, size = 1, glow = false) {
+    texts.push({ X, Y, Z, txt, color, size, glow, t: 0, life: 0.85 + size * 0.15, vx: (Math.random() - 0.5) * 0.9, tilt: (Math.random() - 0.5) * 0.25 });
+  }
   let banner = '', bannerT = 0;
   function flash(m, t = 2) { banner = m; bannerT = t; }
 
@@ -428,14 +509,15 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     const d = ENEMIES[q.type], sc = stage.scale * (q.scale || 1);
     const band = bl === 'narrowFront' ? [MID - 55, MID + 55] : [FIELD_TOP + 12, FIELD_BOT - 12];
     const e = { type: q.type, d, x: W + 20 + Math.random() * 30, y: band[0] + Math.random() * (band[1] - band[0]),
-      hp: d.hp * sc, max: d.hp * sc, atk: d.atk * sc, atkCd: 1, dir: 0, phase: Math.random() * 6, hitT: 0, obj: new THREE.Group() };
+      hp: d.hp * sc, max: d.hp * sc, atk: d.atk * sc, atkCd: 1, dir: 0, phase: Math.random() * 6, hitT: 0, flash: 0, flashC: new THREE.Color('#ffffff'), kb: 0, mats: [], obj: new THREE.Group() };
     const hgt = eHeight(d);
     e.obj.position.set(wx(e.x), 0, wz(e.y));
     const shadow = new THREE.Mesh(G.disc, basic('#000000', 0.25)); shadow.scale.setScalar(d.r * S * 1.2); shadow.position.y = 0.02; e.obj.add(shadow);
     const body = new THREE.Group(); body.name = 'body'; e.obj.add(body);
     loadModel(q.type).then(t => {
-      if (!t) { body.add(mesh(new THREE.DodecahedronGeometry(hgt / 2), lam('#3a2f40'), 0, hgt / 2, 0)); return; }
+      if (!t) { const fm = lam('#3a2f40'); e.mats.push(fm); body.add(mesh(new THREE.DodecahedronGeometry(hgt / 2), fm, 0, hgt / 2, 0)); return; }
       const m = t.clone(); m.scale.multiplyScalar(hgt); m.rotation.y = -Math.PI / 2 + 0.45; body.add(m);
+      m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); e.mats.push(o.material); } }); // own materials so hits can flash this enemy only
     });
     dyn.add(e.obj); enemies.push(e);
   }
@@ -450,8 +532,10 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
   function damage(e, amount, type) {
     if (e.dead) return;
     const res = type === 'magic' ? e.d.magRes : e.d.physRes, dmg = amount * (1 - res);
-    e.hp -= dmg; e.hitT = 0.12;
-    floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.4, e.obj.position.z, Math.round(dmg), type === 'magic' ? '#ffb070' : '#ffffff');
+    e.hp -= dmg; e.hitT = 0.18; e.flash = 1; if (type !== 'magic') e.flashC.set('#ffffff');
+    const big = dmg >= e.max * 0.2 || e.hp <= 0;
+    floatText(e.obj.position.x, e.obj.position.y + eHeight(e.d) + 0.4, e.obj.position.z, Math.round(dmg) + (big ? '!' : ''),
+      type === 'magic' ? (e.numC || '#ffb070') : '#ffffff', big ? 1.5 : 1, type === 'magic');
     if (e.hp <= 0) kill(e);
   }
   const ePos = e => new THREE.Vector3(e.obj.position.x, e.obj.position.y + eHeight(e.d) * 0.5, e.obj.position.z);
@@ -645,11 +729,13 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     return null;
   }
   function heroColor(u) { const hd = HERO_DEF[u.h.heroId]; return hd?.attack?.fx?.find(f => f.color)?.color || (u.h.job === 'mage' ? '#ff7a3d' : u.h.job === 'healer' ? '#7fe6ff' : '#ffe9a8'); }
+  const handPos = (u, fromY) => new THREE.Vector3(wx(u.x) + 0.45, fromY + 0.15, wz(u.y));
   function shoot(u, best, dmg, fromY) {
-    const color = heroColor(u);
-    const m = new THREE.Mesh(u.s.splash ? G.sphere : G.arrow, basic(color)); if (u.s.splash) m.scale.setScalar(0.18);
-    m.position.set(wx(u.x), fromY, wz(u.y)); dyn.add(m);
-    shots.push({ obj: m, tgt: best, dmg, type: u.s.dmgType, splash: u.s.splash ? u.s.splash * (1 + splashBonus) : 0, color, trail: u.s.dmgType === 'magic' });
+    const color = heroColor(u), magic = u.s.dmgType === 'magic';
+    const m = magic ? magicCore(color, !!u.s.splash) : new THREE.Mesh(G.arrow, basic(color));
+    if (magic) m.position.copy(handPos(u, fromY)); else m.position.set(wx(u.x), fromY, wz(u.y));
+    dyn.add(m);
+    shots.push({ obj: m, tgt: best, dmg, type: u.s.dmgType, splash: u.s.splash ? u.s.splash * (1 + splashBonus) : 0, color, trail: magic, magic, spd: 7 });
   }
 
   function update(dt) {
@@ -715,10 +801,11 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       let best = null, bd = 1e9;
       for (const e of enemies) { if (e.dead || e.x > W) continue; const d = Math.hypot(e.x - t.x, e.y - t.y); if (d <= t.g.range && d < bd) { bd = d; best = e; } }
       if (!best) continue;
-      t.cd = 1 / t.g.rate; sfx(t.g.dmgType === 'magic' ? 'magic' : 'arrow');
-      const m = new THREE.Mesh(t.g.splash ? G.sphere : G.arrow, basic(t.g.dmgType === 'magic' ? '#b48cff' : '#ffe9a8')); if (t.g.splash) m.scale.setScalar(0.18);
+      const tm = t.g.dmgType === 'magic';
+      t.cd = 1 / t.g.rate; sfx(tm ? 'cast' : 'arrow');
+      const m = tm ? magicCore('#b48cff', !!t.g.splash) : new THREE.Mesh(t.g.splash ? G.sphere : G.arrow, basic('#ffe9a8')); if (!tm && t.g.splash) m.scale.setScalar(0.18);
       m.position.set(wx(t.x), 2.3, wz(t.y)); dyn.add(m);
-      shots.push({ obj: m, tgt: best, dmg: t.g.atk * Math.max(1, stage.scale * 0.8), type: t.g.dmgType, splash: t.g.splash || 0, color: '#b48cff' });
+      shots.push({ obj: m, tgt: best, dmg: t.g.atk * Math.max(1, stage.scale * 0.8), type: t.g.dmgType, splash: t.g.splash || 0, color: tm ? '#b48cff' : '#ffe9a8', trail: tm, magic: tm, spd: 7 });
     }
 
     const rate = rateMult * (orderTime > 0 ? 1.5 : 1);
@@ -745,7 +832,11 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
           if (tgt.dead) return; damage(tgt, dmg, 'phys'); const p = ePos(tgt), c = heroColor(u);
           auraFx(u, p, auraColor(u), thrust); slashFx(p.x - 0.2, p.y, p.z, c); sfx(thrust ? 'thrust' : 'slash'); sfx('aura');
         });
-      } else later(hitIn, () => { if (!tgt.dead && units.includes(u)) { shoot(u, tgt, dmg, (u.slot.row === 'top' ? WALL_H : 0) + 1.1); sfx(u.s.dmgType === 'magic' ? 'magic' : 'arrow'); } });
+      } else {
+        const fromY = (u.slot.row === 'top' ? WALL_H : 0) + 1.1, magic = u.s.dmgType === 'magic';
+        if (magic) { chargeFx(handPos(u, fromY), Math.max(0.15, hitIn), heroColor(u)); sfx('charge'); }
+        later(hitIn, () => { if (!tgt.dead && units.includes(u)) { shoot(u, tgt, dmg, fromY); sfx(magic ? 'cast' : 'arrow'); } });
+      }
     }
 
     for (const s of shots) {
@@ -760,12 +851,21 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
         }
         continue;
       }
-      const t = s.tgt, to = ePos(t), d = to.distanceTo(s.obj.position), v = 19 * dt;
-      if (d <= v || t.dead) {
+      if (s.magic) s.spd = Math.min(30, s.spd + 70 * dt); // starts slow off the hand, then whips into the target
+      const t = s.tgt, to = ePos(t), d = to.distanceTo(s.obj.position), v = (s.magic ? s.spd : 19) * dt;
+      if (s.magic) { const sp = s.obj.getObjectByName('spin'); if (sp) { sp.quaternion.copy(camera.quaternion); sp.scale.setScalar(0.28 + Math.sin(time * 40) * 0.05); } }
+      if (s.magic && (d <= v || t.dead)) {
+        s.done = true;
+        const hit = s.splash ? enemies.filter(e => !e.dead && Math.hypot(e.x - t.x, e.y - t.y) < s.splash + e.d.r) : t.dead ? [] : [t];
+        for (const e of hit) { react(e, s.color, s.splash ? 10 : 6); damage(e, s.dmg, s.type); }
+        const big = !!s.splash;
+        magicHitFx(to, s.color, big ? Math.max(0.9, s.splash * S * 0.9) : 0.6, big);
+        if (hit.length) { sfx('magicBoom'); if (big) { shake = Math.max(shake, 0.12); doHitStop(0.05); } }
+      } else if (d <= v || t.dead) {
         s.done = true;
         if (s.splash) { for (const e of enemies) if (!e.dead && Math.hypot(e.x - t.x, e.y - t.y) < s.splash + e.d.r) damage(e, s.dmg, s.type); boom(to.x, to.y, to.z, s.splash * S, s.color || '#ff8a3d', 0.3); sfx('zap'); burst(to.x, to.y, to.z, s.color || '#ff8a3d', 10, 4, 0.1, 0.45); }
         else if (!t.dead) { damage(t, s.dmg, s.type); sfx(s.type === 'magic' ? 'zap' : 'impact'); burst(to.x, to.y, to.z, s.color || '#ffe9a8', 4, 2.5, 0.07, 0.25); }
-      } else { s.obj.lookAt(to); s.obj.rotateY(Math.PI / 2); s.obj.position.addScaledVector(to.sub(s.obj.position).normalize(), v); if (s.trail && Math.random() < 0.7) burst(s.obj.position.x, s.obj.position.y, s.obj.position.z, s.color, 1, 0.4, 0.09, 0.3, 0, 0.2); }
+      } else { s.obj.lookAt(to); s.obj.rotateY(Math.PI / 2); s.obj.position.addScaledVector(to.sub(s.obj.position).normalize(), v); if (s.magic) magicTrail(s); else if (s.trail && Math.random() < 0.7) burst(s.obj.position.x, s.obj.position.y, s.obj.position.z, s.color, 1, 0.4, 0.09, 0.3, 0, 0.2); }
     }
     for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
     for (let i = shots.length - 1; i >= 0; i--) if (shots[i].done) { dyn.remove(shots[i].obj); shots.splice(i, 1); }
@@ -792,7 +892,11 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     for (const u of units) u.obj.userData.anim?.mixer.update(dt);
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i]; p.t -= dt; p.v.y += p.grav * dt; p.m.position.addScaledVector(p.v, dt);
-      if (!p.keep) p.m.scale.setScalar(p.s * Math.max(0, p.t / p.life));
+      if (p.streak) { // spark streak: stretch along its velocity, shrink as it dies
+        const k = Math.max(0, p.t / p.life), sp = p.v.length();
+        p.m.quaternion.setFromUnitVectors(X_AXIS, _d.copy(p.v).divideScalar(sp || 1)); p.m.scale.set(Math.min(1.6, sp * 0.09) * k + 0.1, 1.6 * k, 1.6 * k);
+      } else if (p.grow) p.m.scale.setScalar(p.s * (0.5 + (1 - p.t / p.life) * 1.2));
+      else if (!p.keep) p.m.scale.setScalar(p.s * Math.max(0, p.t / p.life));
       if (p.t <= 0) { dyn.remove(p.m); p.onEnd?.(); parts.splice(i, 1); }
     }
     shake = Math.max(0, shake - dt * 1.5); flashA = Math.max(0, flashA - dt * 1.4);
@@ -805,7 +909,10 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       body.position.y = Math.max(0, bob) + (e.d.flying ? bob : 0);
       body.rotation.z = e.attacking ? Math.sin(e.phase * 2) * 0.18 : Math.sin(e.phase) * 0.06;
       body.position.x = e.attacking ? -Math.max(0, Math.sin(e.phase * 2)) * 0.15 : 0;
-      const sq = e.hitT > 0 ? 0.85 : 1; body.scale.set(1, sq, 1);
+      e.kb = Math.max(0, e.kb - dt); e.flash = Math.max(0, e.flash - dt * 5);
+      if (e.kb > 0) { body.rotation.z -= Math.sin(e.kb / 0.18 * Math.PI) * 0.35; body.position.x += Math.sin(e.kb / 0.18 * Math.PI) * 0.12; }
+      const hk = e.hitT > 0 ? e.hitT / 0.22 : 0, sq = 1 - Math.sin(hk * Math.PI * 2) * 0.16 * hk; body.scale.set(1 + (1 - sq) * 0.6, sq, 1 + (1 - sq) * 0.6);
+      for (const m of e.mats) m.emissive?.copy(e.flashC).multiplyScalar(e.flash * 0.9);
     }
     for (const u of units) {
       const o = u.obj, base = u.slot.row === 'top' ? WALL_H + 0.08 : 0;
@@ -821,7 +928,7 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       const f = fx[i]; f.t -= dt; const k = Math.max(0, f.t / f.dur); f.upd(f, k);
       if (f.t <= 0) { dyn.remove(f.obj); f.obj.material?.dispose?.(); fx.splice(i, 1); }
     }
-    for (let i = texts.length - 1; i >= 0; i--) { texts[i].t -= dt; if (texts[i].t <= 0) texts.splice(i, 1); }
+    for (let i = texts.length - 1; i >= 0; i--) { texts[i].t += dt; if (texts[i].t >= texts[i].life) texts.splice(i, 1); }
     prepZone.visible = phase === 'prep' || ['barricade', 'tower', 'golem'].includes(mode);
     slotMarks.forEach((m, i) => { const ok = benchSel && rowOf(benchSel.h) === slots[i].row; m.visible = !!ok || !slots[i].unit; m.material.opacity = ok ? 0.5 + Math.sin(tnow * 8) * 0.4 : 0.25; });
     R.world.cannon.rotation.y = cannonCd > 0 ? 0 : Math.sin(tnow) * 0.15;
@@ -851,9 +958,18 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
       if (u.ult >= ULT_MAX && phase === 'fight') { ctx.fillStyle = '#7fe6ff'; ctx.strokeText('★ ULT', x + 30 * sc, y + 6); ctx.fillText('★ ULT', x + 30 * sc, y + 6); }
     }
     for (const t of texts) {
-      const [x, y] = toScreen(t.X, t.Y + (0.7 - t.t) * 1.2, t.Z);
-      ctx.globalAlpha = Math.min(1, t.t * 2); ctx.font = `bold ${Math.max(10, 12 * sc)}px sans-serif`; ctx.fillStyle = t.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
-      ctx.strokeText(t.txt, x, y); ctx.fillText(t.txt, x, y); ctx.globalAlpha = 1;
+      const a = t.t, rise = a < 0.12 ? 0 : Math.min(1, (a - 0.12) / (t.life - 0.12));
+      const [x, y] = toScreen(t.X + t.vx * rise, t.Y + 0.15 + Math.sin(rise * Math.PI * 0.6) * 1.1, t.Z);
+      // pop: overshoot to 1.7x in 60 ms, settle back to 1x by 180 ms
+      const pop = a < 0.06 ? 0.4 + a / 0.06 * 1.3 : a < 0.18 ? 1.7 - (a - 0.06) / 0.12 * 0.7 : 1;
+      const px = Math.max(11, 14 * sc) * t.size * pop;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(t.size > 1 ? t.tilt : 0);
+      ctx.globalAlpha = Math.min(1, (t.life - a) * 4); ctx.font = `900 ${px}px "Trebuchet MS", sans-serif`; ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = Math.max(3, px * 0.22);
+      if (t.glow) { ctx.shadowColor = t.color; ctx.shadowBlur = px * 0.6; }
+      ctx.strokeText(t.txt, 0, 0); ctx.shadowBlur = 0;
+      ctx.fillStyle = a < 0.05 ? '#ffffff' : t.color; ctx.fillText(t.txt, 0, 0);
+      ctx.restore();
     }
     const hints = { barricade: `Tap the open field to place a barricade (${barricades.length}/${fp.barricades})`, tower: 'Tap the open field to place a mini tower',
       golem: 'Tap the open field to summon a Guardian Golem', pit: 'Tap the field to dig a Pit Trap', cannon: 'Tap the field to fire the Cannon' };
@@ -888,6 +1004,8 @@ export function runBattle({ container, ui, stage, heroes, bench: benchHeroes = [
     if (ended) return;
     let dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (slowT > 0) { slowT -= dt; dt *= 0.3; }
+    hitStopCd = Math.max(0, hitStopCd - dt);
+    if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }
     for (let i = 0; i < speed && !ended; i++) update(dt);
     fit(); sync(dt * Math.min(speed, 3)); R.renderer.render(scene, camera); drawOverlay(); hud();
     if (!ended) requestAnimationFrame(frame);
