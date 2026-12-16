@@ -160,6 +160,35 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
   .skills .start { min-width: 100%; }
 }
 
+/* sound toggle */
+#sfx-toggle { position: fixed; bottom: 10px; left: 10px; z-index: 60; width: 38px; height: 38px; padding: 0; border-radius: 50%;
+  font-size: 18px; line-height: 38px; background: rgba(20,16,30,.75); border: 1px solid rgba(255,255,255,.25); color: #fff; cursor: pointer; }
+
+/* Magic Academy */
+.alert.magic { background: linear-gradient(90deg, rgba(120,70,200,.35), rgba(60,120,220,.25)); border-color: #b58cff; }
+.cards.spells .card.spell { border-color: var(--sc); box-shadow: inset 0 0 18px -8px var(--sc); text-align: center; }
+.cards.spells .card.spell.on { background: radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--sc) 35%, transparent), transparent 70%); box-shadow: 0 0 14px -2px var(--sc), inset 0 0 18px -6px var(--sc); }
+.cards.spells .card.spell.locked { opacity: .5; filter: grayscale(.7); }
+.spell-ic { font-size: 30px; line-height: 1.2; filter: drop-shadow(0 0 6px var(--sc)); }
+
+/* Ultimate cut-in (JRPG style) */
+.cutin { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+.cutin::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,.55)); animation: ci-fade 1.25s ease forwards; }
+.ci-band { position: absolute; left: -10%; right: -10%; top: 30%; height: 34%; transform: skewY(-7deg) translateX(-110%);
+  background: linear-gradient(90deg, rgba(0,0,0,.85), color-mix(in srgb, var(--cc) 70%, #000) 45%, rgba(0,0,0,.85));
+  border-top: 3px solid var(--cc); border-bottom: 3px solid var(--cc); box-shadow: 0 0 30px var(--cc);
+  animation: ci-band 1.25s cubic-bezier(.2,.9,.2,1) forwards; overflow: hidden; }
+.ci-lines { position: absolute; inset: 0; opacity: .45;
+  background: repeating-linear-gradient(90deg, transparent 0 38px, rgba(255,255,255,.55) 38px 40px, transparent 40px 90px, rgba(255,255,255,.3) 90px 91px);
+  animation: ci-lines .25s linear infinite; }
+.ci-band img { position: absolute; left: 14%; bottom: -18%; height: 150%; transform: skewY(7deg); filter: drop-shadow(0 0 12px var(--cc)); animation: ci-pic 1.25s cubic-bezier(.2,.9,.2,1) forwards; }
+.ci-txt { position: absolute; right: 16%; top: 50%; transform: translateY(-50%) skewY(7deg); text-align: right; color: #fff; }
+.ci-txt small { display: block; font-size: clamp(11px, 1.6vw, 16px); letter-spacing: .2em; text-transform: uppercase; opacity: .85; }
+.ci-txt b { display: block; font-size: clamp(18px, 3.6vw, 40px); font-style: italic; letter-spacing: .03em; text-shadow: 0 0 12px var(--cc), 0 2px 0 #000; }
+@keyframes ci-band { 0% { transform: skewY(-7deg) translateX(-110%); } 22% { transform: skewY(-7deg) translateX(0); } 78% { transform: skewY(-7deg) translateX(3%); opacity: 1; } 100% { transform: skewY(-7deg) translateX(110%); opacity: 0; } }
+@keyframes ci-pic { 0% { transform: skewY(7deg) translateX(-40%); } 25% { transform: skewY(7deg) translateX(0); } 100% { transform: skewY(7deg) translateX(12%); } }
+@keyframes ci-lines { to { background-position: -90px 0; } }
+@keyframes ci-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 /* ---------- Night expedition (JRPG dungeon) ---------- */
 #dungeon { position: fixed; inset: 0; background: #05060a; overflow: hidden; color: #fff; }
 #dstage { position: absolute; inset: 0; }
@@ -223,3 +252,4 @@ select { background: #2c2838; color: #eee; border: 1px solid #575070; border-rad
   #d-cmd { width: 170px; } #d-cmd button { padding: 3px 8px; } #d-cmd button small { font-size: .58rem; }
   .dtop { font-size: .75rem; } #d-order > * { width: 22px; height: 22px; } #d-order > :first-child { width: 30px; height: 30px; }
 }
+body:has(#dungeon:not(.hidden)) #sfx-toggle { top: 40px; bottom: auto; left: auto; right: 10px; }

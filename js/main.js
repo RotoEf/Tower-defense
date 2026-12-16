@@ -3,7 +3,7 @@ import { JOBS, PICKABLE_JOBS, RARITY_COLOR, COMMANDER_TRAITS, computeSynergies, 
 import { newGame, save, load, clearSave, heroStats, heroPower, jobTitle, addXp, xpToNext, needsJob, canClassUp,
          mergeBoxes, openBox, MERGE_RULES, makeHero } from './state.js';
 import { ITEMS, SLOTS, SHOP_STOCK, RECIPES, makeItem, itemLabel, enhanceCost, maxPlus, STONES, stonePrice, GADGETS, TRAITS,
-         MAX_SCROLL_TRAITS, BUILDINGS, arenaXp, tavernPrice, TAVERN_REFRESH, rollTavern, healCost, rollMerchant, FORT, repairCost } from './economy.js';
+         MAX_SCROLL_TRAITS, BUILDINGS, arenaXp, SPELLS, SPELL_LIST, academySlots, spellCostText, tavernPrice, TAVERN_REFRESH, rollTavern, healCost, rollMerchant, FORT, repairCost } from './economy.js';
 import { runBattle, preloadArt } from './battle.js';
 import { runDungeon } from './dungeon.js';
 
@@ -101,10 +101,11 @@ function hub() {
 
 // --- Town tab ---
 function renderTown(body) {
-  const order = ['tavern', 'market', 'workshop', 'shop', 'blacksmith', 'church', 'arena'];
+  const order = ['tavern', 'market', 'workshop', 'shop', 'blacksmith', 'church', 'arena', 'academy'];
   const wrap = h('div.town', {},
     h('div.town-banner', {}, h('div', {}, h('h2', {}, 'Fortress City of Thornegate'), h('p', {}, 'The southern front line of the Aurelion Empire. Build the city, recruit heroes and strengthen the wall before the next wave.'))));
   if (state.wallDamage > 0.01) wrap.append(h('div.alert', { onclick: () => openBuilding('workshop') }, `🧱 Wall damaged ${Math.round(state.wallDamage * 100)}%! The next battle starts with ${Math.round((1 - state.wallDamage) * 100)}% wall HP. Repair it at the Fort Workshop.`));
+  if (state.spells.length) wrap.append(h('div.alert.magic', { onclick: () => openBuilding('academy') }, `🔮 Ready for the next battle: ${state.spells.map(id => SPELLS[id].icon + ' ' + SPELLS[id].name).join(', ')}`));
   const grid = h('div.bgrid');
   if (state.merchant) grid.append(buildingCard('merchant', { name: 'Traveling Merchant', img: 'merchant' }, 1, true));
   for (const k of order) grid.append(buildingCard(k, BUILDINGS[k], state.buildings[k]));
@@ -244,6 +245,23 @@ function openBuilding(key) {
       const res = party('reserve');
       c.append(h('div.sub', {}, res.length ? 'Training now: ' + res.map(x => x.name).join(', ') : 'No reserve heroes yet. Assign them in the Army tab.'));
       c.append(upgradeRow('arena'));
+    },
+    academy: c => {
+      const lv = state.buildings.academy, slots = academySlots(lv), q = state.spells;
+      c.append(h('p.sub', {}, 'The mages of Thornegate weave support spells over the wall. Pay with Magic Stones; prepared spells last for the next battle only (not the tutorial).'));
+      c.append(h('div.row', {}, h('b', {}, `Prepared ${q.length}/${slots}`), h('span.sub', {}, `You have ${state.stones.small} small / ${state.stones.large} large stones`)));
+      const has = cst => (state.stones.small >= (cst.small || 0)) && (state.stones.large >= (cst.large || 0));
+      const pay = (cst, k) => { state.stones.small += k * (cst.small || 0); state.stones.large += k * (cst.large || 0); };
+      const g = h('div.cards.spells');
+      for (const sp of SPELL_LIST) {
+        const on = q.includes(sp.id), locked = sp.lv > lv;
+        g.append(h('div.card.spell' + (on ? '.on' : '') + (locked ? '.locked' : ''), { style: `--sc:${sp.color}` },
+          h('div.spell-ic', {}, sp.icon), h('b', {}, sp.name), h('div.sub', {}, sp.desc),
+          locked ? h('div.sub', {}, `🔒 Academy Lv ${sp.lv}`) :
+            on ? h('button', { onclick: () => { state.spells = q.filter(x => x !== sp.id); pay(sp.cost, 1); refresh(); } }, `✖ Cancel (refund)`) :
+              h('button.gold', { disabled: q.length >= slots || !has(sp.cost), onclick: () => { pay(sp.cost, -1); state.spells.push(sp.id); toast(`${sp.name} prepared!`, true); refresh(); } }, `Prepare · ${spellCostText(sp.cost)}`)));
+      }
+      c.append(g, upgradeRow('academy'));
     },
     merchant: c => {
       c.append(h('p.sub', {}, 'This mysterious merchant only stops by briefly. These goods are sold nowhere else.'));
@@ -428,7 +446,10 @@ function battle(sd, event, blessing) {
   // Tutorial: every fortress feature unlocked and maxed for this battle only (state.fort is untouched)
   const fort = tut ? { wall: FORT.wall.max, cannon: FORT.cannon.max, trap: FORT.trap.max, barricade: FORT.barricade.max } : state.fort;
   const gadgets = tut ? { towers: ['archerTower', 'mageTower', 'archerTower', 'mageTower'], golems: 2 } : { towers: state.towers, golems: state.golems };
-  const r = runBattle({ container: $('#stage3d'), ui: $('#battle'), stage: sd, heroes: wall, bench, event, blessing, fort, gadgets,
+  const spells = tut ? [] : state.spells.map(id => ({ id, ...SPELLS[id] }));
+  if (!tut && spells.length) { state.spells = []; save(state); }
+  if (spells.length) $('#b-mods').textContent = [$('#b-mods').textContent, spells.map(x => `${x.icon} ${x.name}`).join(' ')].filter(Boolean).join('  ·  ');
+  const r = runBattle({ container: $('#stage3d'), ui: $('#battle'), stage: sd, heroes: wall, bench, event, blessing, fort, gadgets, spells,
     wallStartFrac: tut ? 1 : 1 - state.wallDamage,
     onEnd: res => afterBattle(sd, res.fought?.length ? res.fought : wall, res) });
   $('#b-syn').innerHTML = r.synergies.map(s => `<span class="chip">${s.name}</span>`).join('') + `<span class="chip">Wall damage reduction ${(r.defRed * 100).toFixed(0)}%</span>`;

@@ -16,6 +16,7 @@ import { ENEMIES, JOBS, RARITY_COLOR } from './data.js';
 import { heroStats } from './state.js';
 import { HEROES } from './heroes.js';
 import { attackFx, ultFx } from './fx.js';
+import { play as sfx } from './sfx.js';
 
 const HERO_DEF = Object.fromEntries(HEROES.map(h => [h.id, h]));
 const RIGGED = new Set(['rowan', 'brannoc', 'ilsa', 'merrow', 'calla', 'pip', 'tamsin', 'oskar']);
@@ -502,7 +503,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     floatText(u.pos().add(V(0, 2.1, 0)), `${dmg}`, '#ff6b6b', false);
     spark(u.pos().add(V(0, 1, 0)), '#ff5a3d', 8, 3, 0.3, 0.4);
     if (u.hp <= 0) {
-      u.hp = 0; u.alive = false; say(`${u.name} has fallen!`, 1.4);
+      u.hp = 0; u.alive = false; say(`${u.name} has fallen!`, 1.4); sfx('heroDown');
       const o = u.obj; tween(0.5, k => { o.rotation.z = k * 1.3; o.position.y = -k * 0.2; });
     }
   }
@@ -517,7 +518,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     floatText(u.pos().add(V(0, 2.1, 0)), 'REVIVE', '#fff6a0', true); pillarFx(u.pos(), 0.8, '#fff6a0');
   }
   function killEnemy(e) {
-    e.alive = false; kills++;
+    e.alive = false; kills++; sfx('enemyDie'); sfx('gem', 0.1);
     if (e.guardian) stones.large += boss ? 4 : 1 + Math.floor(floor.f / 3); else stones.small += 1 + Math.floor(floor.f / 2);
     const o = e.obj, p = e.pos().add(V(0, e.height * 0.5, 0));
     spark(p, '#c77dff', 14, 3, 0.35, 0.8); spark(p, '#ffffff', 6, 2, 0.25, 0.5);
@@ -535,16 +536,16 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       const dest = t.pos().add(V(-1.2 - t.height * 0.15, 0, 0.2));
       await tween(0.22, k => u.obj.position.lerpVectors(home, dest, ease(k)));
       const hit = animate(u, 'attack', 0.55); await wait(hit);
-      playFxItemList(u.atkFx, u.obj.position, [t], 0.5, 0.05);
-      dealDamage(u, t, 1, u.s.dmgType === 'magic'); shake = Math.max(shake, 0.12);
+      playFxItemList(u.atkFx, u.obj.position, [t], 0.5, 0.05); sfx(u.h.job === 'knight' && u.hd?.weapon?.match(/spear|lance|halberd|pitchfork/i) ? 'thrust' : 'slash');
+      dealDamage(u, t, 1, u.s.dmgType === 'magic'); shake = Math.max(shake, 0.12); sfx('impact', 0.05);
       await wait(0.3);
       await tween(0.22, k => u.obj.position.lerpVectors(dest, home, ease(k)));
     } else {
       const hit = animate(u, 'attack', 0.6); await wait(hit);
       const d = u.pos().distanceTo(t.pos()), fly = Math.min(0.45, d / 18);
-      const imp = playFxItemList(u.atkFx, u.obj.position, [t], 0.5, fly);
+      const imp = playFxItemList(u.atkFx, u.obj.position, [t], 0.5, fly); sfx(u.s.dmgType === 'magic' ? 'magic' : 'arrow');
       await wait(imp);
-      dealDamage(u, t, 1, u.s.dmgType === 'magic');
+      dealDamage(u, t, 1, u.s.dmgType === 'magic'); sfx('impact');
       await wait(0.3);
     }
   }
@@ -555,7 +556,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
   }
   async function heroSkill(u, t) {
     const sk = SKILLS[u.h.job]; u.mp -= sk.mp;
-    say(`${u.name}: ${sk.name}`, 1.2);
+    say(`${u.name}: ${sk.name}`, 1.2); sfx('aura');
     circleFx(u.pos(), 2.2, u.color, 1.2);
     const hit = animate(u, 'attack', 0.7);
     spark(u.pos().add(V(0, 1, 0)), u.color, 16, 2, 0.35, 0.7, 2, 2);
@@ -566,7 +567,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
         const home = u.obj.position.clone(), dest = t.pos().add(V(-1.3, 0, 0.2));
         await tween(0.2, k => u.obj.position.lerpVectors(home, dest, ease(k)));
         for (let i = 0; i < 3; i++) later(i * 0.07, () => slashFx(t.pos().add(V(0, t.height * 0.5, 0)), u.color, 1.6));
-        boomFx(t.pos().add(V(0, 1, 0)), 1.6, u.color); shake = 0.3;
+        boomFx(t.pos().add(V(0, 1, 0)), 1.6, u.color); shake = 0.3; sfx('slash'); sfx('impact', 0.08);
         dealDamage(u, t, 1.9, false);
         if (u.h.job === 'knight') { u.taunt = 2; ringFx(u.obj.position, 2.5, '#ff5a3d'); floatText(dest.clone().add(V(0, 2.4, 0)), 'TAUNT', '#ff9a6b', false); }
         await wait(0.35); await tween(0.2, k => u.obj.position.lerpVectors(dest, home, ease(k)));
@@ -574,19 +575,19 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       }
       case 'archer': {
         fs.forEach(e => rainFx(e.pos(), 0.6, u.color, 5));
-        await wait(0.75); fs.forEach(e => dealDamage(u, e, 0.75, false)); break;
+        sfx('arrow'); sfx('arrow', 0.15); await wait(0.75); fs.forEach(e => dealDamage(u, e, 0.75, false)); sfx('impact'); break;
       }
       case 'mage': {
         fs.forEach((e, i) => later(i * 0.1, () => { pillarFx(e.pos(), 1, u.color); boomFx(e.pos().add(V(0, 1, 0)), 1.5, u.color); }));
-        await wait(0.45); fs.forEach(e => dealDamage(u, e, 1.0, true)); shake = 0.25; break;
+        sfx('zap'); await wait(0.45); fs.forEach(e => dealDamage(u, e, 1.0, true)); shake = 0.25; sfx('explosion'); break;
       }
       case 'healer': {
         domeFx(V(heroes[0].obj.position.x - 0.5, 0, 0), 4, u.color);
-        living().forEach(x => { healFx(x.pos(), u.color); healHero(x, u.atk * 2.5 + x.max * 0.07); });
+        sfx('heal'); living().forEach(x => { healFx(x.pos(), u.color); healHero(x, u.atk * 2.5 + x.max * 0.07); });
         await wait(0.6); break;
       }
       case 'commander': {
-        rally = 3; ringFx(u.pos(), 5, '#ffd84f', 0.8); living().forEach(x => spark(x.pos().add(V(0, 1, 0)), '#ffd84f', 10, 1.5, 0.35, 0.9, 2, 2));
+        rally = 3; sfx('order'); ringFx(u.pos(), 5, '#ffd84f', 0.8); living().forEach(x => spark(x.pos().add(V(0, 1, 0)), '#ffd84f', 10, 1.5, 0.35, 0.9, 2, 2));
         floatText(u.pos().add(V(0, 2.6, 0)), 'ATK +30%', '#ffd84f', true);
         if (t) { await wait(0.2); projFx(u.pos().add(V(0.3, 1.2, 0)), t.pos().add(V(0, 1, 0)), { shape: 'bullet', color: '#fff3a0' }, 0.2); await wait(0.2); dealDamage(u, t, 1.1, false); }
         await wait(0.4); break;
@@ -606,7 +607,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     // other party members step out of the shot for the close-up
     const others = heroes.filter(x => x !== u); others.forEach(x => x.obj.visible = false);
     await camTo(V(P.x + 3.4, 1.5, P.z + 1.4), V(P.x, 1.25, P.z), 0.45);
-    cutIn(u, name);
+    cutIn(u, name); sfx('ultCharge');
     circleFx(P, 3.2, color, 2.2);
     const pull = setInterval(() => { if (ended) return; const a = Math.random() * Math.PI * 2; const p = P.clone().add(V(Math.cos(a) * 2.5, rnd(0, 2.5), Math.sin(a) * 2.5)); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, blending: THREE.AdditiveBlending, depthWrite: false })); s.scale.setScalar(0.3); fxObj(s, 0.5, k => { s.position.lerpVectors(p, P.clone().add(V(0, 1.1, 0)), k); }); }, 30);
     const hitIn = animate(u, 'ult', 1.4);
@@ -623,7 +624,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     const imp = playFxItemList(u.ultFxs, P, fs.length ? fs : [], 1, 0.35);
     await wait(imp);
     // 3. Impact
-    shake = 0.7; flashA = 0.7; flashC = color; bloomBoost = 1.6;
+    shake = 0.7; flashA = 0.7; flashC = color; bloomBoost = 1.6; sfx(heal ? 'heal' : 'ultBoom');
     if (heal) {
       living().forEach(x => healHero(x, x.max * 0.6)); heroes.forEach(x => revive(x, 0.4));
       domeFx(V(cx - 3.2, 0, 0), 5, color);
@@ -663,7 +664,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       const hx = heroes[0].obj.position.x;
       const wave = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.4, 8), add(col, 0.6)); wave.position.set(e.obj.position.x, 1.2, 0);
       fxObj(wave, 0.5, k => { wave.position.x = e.obj.position.x + (hx - 1 - e.obj.position.x) * k; wave.material.opacity = 0.6 * (1 - k * 0.5); }, () => wave.geometry.dispose());
-      await wait(0.45); shake = 0.6; flashA = 0.4; flashC = col;
+      await wait(0.45); shake = 0.6; flashA = 0.4; flashC = col; sfx('explosion');
       alive.forEach(u => hurtHero(e, u, 0.75));
       await wait(0.6);
       return;
@@ -673,7 +674,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     await tween(0.25, k => e.obj.position.lerpVectors(home, dest, ease(k)));
     tween(0.15, k => { body.rotation.z = Math.sin(k * Math.PI) * 0.4; });
     await wait(0.1);
-    slashFx(tgt.pos().add(V(0, 1, 0)), '#ff5a3d', 0.9); hurtHero(e, tgt, 1); shake = Math.max(shake, 0.15);
+    slashFx(tgt.pos().add(V(0, 1, 0)), '#ff5a3d', 0.9); sfx('swing'); hurtHero(e, tgt, 1); shake = Math.max(shake, 0.15);
     await wait(0.2);
     await tween(0.25, k => e.obj.position.lerpVectors(dest, home, ease(k)));
   }
@@ -851,7 +852,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
       if (rm.type === 'battle' || rm.type === 'guardian') {
         rm.circle.material.opacity = 0.5; rm.circle.material.color.set(rm.type === 'guardian' ? '#ff3b5c' : theme.accent);
         const list = spawnGroup(cx, rm);
-        say(rm.type === 'guardian' ? `${boss ? '👑' : '💀'} ${list[0].name} appears!` : 'Monsters ambush the party!', 1.8);
+        say(rm.type === 'guardian' ? `${boss ? '👑' : '💀'} ${list[0].name} appears!` : 'Monsters ambush the party!', 1.8); sfx('wave');
         await toBattlePositions(cx);
         if (rm.type === 'guardian') { await camTo(V(cx + 1.5, 2.6, 5.5), V(cx + 3.6, list[0].height * 0.6, -0.6), 0.6); shake = 0.4; await wait(0.9); const [cp, cl] = battleCam(cx); await camTo(cp, cl, 0.5); }
         const won = await battle(list, cx);
@@ -869,7 +870,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
         const g = Math.round((20 + floor.f * 12) * rnd(0.8, 1.3)), sm = 3 + floor.f * 2;
         gold += g; stones.small += sm;
         const p = rm.obj.position.clone().add(V(0, 0.8, 0));
-        spark(p, '#ffd84f', 30, 3, 0.35, 1.2, 1.5, 3); pillarFx(rm.obj.position, 0.8, '#ffd84f');
+        spark(p, '#ffd84f', 30, 3, 0.35, 1.2, 1.5, 3); pillarFx(rm.obj.position, 0.8, '#ffd84f'); sfx('gem'); sfx('win', 0.1);
         floatText(p.clone().add(V(0, 1, 0)), `+${g} gold  +${sm} 💎`, '#ffd84f', true);
         say('Treasure chest!', 1.4);
         rm.done = true; renderMap(); await wait(1.4);
@@ -877,7 +878,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
         await walkTo(cx);
         heroes.forEach(u => { if (!u.alive) revive(u, 0.3); });
         living().forEach(u => { healFx(u.pos(), theme.accent); healHero(u, u.max * 0.5); u.mp = u.mpMax; });
-        say('Healing fountain: HP +50%, MP full', 1.6);
+        say('Healing fountain: HP +50%, MP full', 1.6); sfx('heal');
         rm.done = true; renderParty(); renderMap(); await wait(1.4);
       }
       if (i < rooms.length - 1 && (await choice()) === 'retreat') return finish('retreat');
@@ -888,7 +889,7 @@ export function runDungeon({ container, ui, party, floor, onEnd }) {
     if (ended) return;
     phase = 'end';
     const banner = { clear: 'FLOOR CLEARED', fail: 'THE PARTY HAS FALLEN', retreat: 'RETREAT' }[result];
-    say(banner, 3);
+    say(banner, 3); sfx(result === 'fail' ? 'lose' : 'win');
     if (result === 'clear') { flashA = 0.5; flashC = '#ffe14f'; living().forEach(u => pillarFx(u.pos(), 0.6, '#ffe14f')); }
     setCmd('');
     if (location.search.includes('debug')) console.log('DUNGEON', result, 'room', roomIdx, heroes.map(u => `${u.name}:${Math.round(u.hp)}/${u.max}`).join(' '));
