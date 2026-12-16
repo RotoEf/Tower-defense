@@ -73,18 +73,19 @@ function mesh(geo, mat, x = 0, y = 0, z = 0, shadow = true) { const m = new THRE
 
 function buildWorld(scene) {
   const r = rng(7);
-  // Ground: low-poly hills outside the battlefield, a trampled dirt field inside it
+  // Ground: an open green meadow in front of the wall (no trees on the battlefield), soft hills further out
   const geo = new THREE.PlaneGeometry(110, 60, 110, 60); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, cols = [];
-  const grass = new THREE.Color('#5f8f45'), grass2 = new THREE.Color('#77a352'), dirt = new THREE.Color('#9a7b53'), dirt2 = new THREE.Color('#82664a');
+  const grass = new THREE.Color('#5f9a43'), grass2 = new THREE.Color('#7db352'), worn = new THREE.Color('#6f9445');
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) + 14, z = pos.getZ(i) - 2; pos.setX(i, x); pos.setZ(i, z);
-    const inField = x > -1 && x < 33 && Math.abs(z) < 6.2;
-    const edge = Math.max(0, Math.abs(z) - 6.5) + Math.max(0, x - 34) + Math.max(0, -x - 14);
-    pos.setY(i, inField || x < 0 && x > -14 && Math.abs(z) < 9 ? 0 : Math.min(3.5, edge * 0.25) * (0.5 + r()) );
+    const flat = x > -14 && x < 40 && Math.abs(z) < 12;
+    const edge = Math.max(0, Math.abs(z) - 12) + Math.max(0, x - 40) + Math.max(0, -x - 14);
+    pos.setY(i, flat ? (x > -1 ? r() * 0.06 : 0) : Math.min(2.2, edge * 0.14) * (0.75 + r() * 0.4));
+    // Gentle light/dark stripes so the meadow is not one flat color; the lane is only slightly trampled
+    const stripe = 0.5 + 0.5 * Math.sin(x * 0.55 + z * 0.25);
     const lane = Math.max(0, 1 - Math.max(0, Math.abs(z) - 4.8) / 1.6) * (x > -0.5 && x < 34 ? 1 : 0);
-    const base = grass.clone().lerp(grass2, r() * 0.7);
-    const c = base.lerp(dirt.clone().lerp(dirt2, r()), lane * 0.85);
+    const c = grass.clone().lerp(grass2, stripe * 0.5 + r() * 0.35).lerp(worn, lane * 0.25 * r());
     cols.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals();
@@ -122,19 +123,18 @@ function buildWorld(scene) {
     scene.add(mesh(new THREE.BoxGeometry(2, hgt, 1.8), lam(['#cdb894', '#b9a27c', '#d8c7a2'][i % 3]), x, hgt / 2, z));
     scene.add(mesh(roofG, lam(['#7d3b2c', '#5d4a3a', '#8a4a2c'][i % 3]), x, hgt + 0.6, z));
   }
-  // Trees and rocks outside the battlefield
-  const trunk = new THREE.CylinderGeometry(0.15, 0.2, 0.8, 6), crown = new THREE.ConeGeometry(0.9, 2, 7), rockG = new THREE.DodecahedronGeometry(0.5);
-  const leaf = [lam('#2f6b3a'), lam('#3d7d3f'), lam('#2a5a36')], trunkM = lam('#5a3d25'), rockM = lam('#7c7a78');
-  for (let i = 0; i < 70; i++) {
-    const x = -2 + r() * 40, z = -(7.2 + r() * 9);
+  // Green trees inside the wall, around the town (the battlefield itself stays an empty meadow)
+  const trunk = new THREE.CylinderGeometry(0.15, 0.2, 0.8, 6), crown = new THREE.ConeGeometry(0.9, 2, 7), bush = new THREE.IcosahedronGeometry(0.9, 0);
+  const leaf = [lam('#3f8a3c'), lam('#4f9c42'), lam('#357a38')], trunkM = lam('#5a3d25');
+  for (let i = 0; i < 55; i++) {
+    const x = -4 - r() * 12, z = -12 + r() * 22;
+    if (x > -14.5 && x < -4 && z > -8.5 && z < 9 && r() < 0.6) continue; // keep the streets between houses mostly open
     const t = new THREE.Group(); t.position.set(x, 0, z);
-    const s = 0.8 + r() * 0.9; t.scale.setScalar(s);
-    t.add(mesh(trunk, trunkM, 0, 0.4, 0)); t.add(mesh(crown, leaf[i % 3], 0, 1.6, 0)); const top = mesh(crown, leaf[(i + 1) % 3], 0, 2.4, 0); top.scale.setScalar(0.75); t.add(top);
+    const s = 0.8 + r() * 0.7; t.scale.setScalar(s);
+    t.add(mesh(trunk, trunkM, 0, 0.4, 0));
+    if (i % 3 === 0) { const b = mesh(bush, leaf[i % 3], 0, 1.5, 0); b.scale.set(1, 1.1, 1); t.add(b); }
+    else { t.add(mesh(crown, leaf[i % 3], 0, 1.6, 0)); const top = mesh(crown, leaf[(i + 1) % 3], 0, 2.4, 0); top.scale.setScalar(0.75); t.add(top); }
     scene.add(t);
-  }
-  for (let i = 0; i < 26; i++) {
-    const rk = mesh(rockG, rockM, 2 + r() * 32, 0.15, r() < 0.6 ? -(5.4 + r() * 1.4) : 6.6 + r() * 2);
-    rk.scale.set(0.5 + r(), 0.4 + r() * 0.5, 0.5 + r()); rk.rotation.y = r() * 3; scene.add(rk);
   }
   // Cannon on the walkway
   const cannon = new THREE.Group(); cannon.position.set(-1.1, WALL_H, 0);
