@@ -18,6 +18,8 @@ import { heroStats } from './state.js';
 import { HEROES } from './heroes.js';
 import { attackFx, ultFx } from './fx.js';
 import { play as sfx } from './sfx.js';
+import { BOSS_SKILLS, expSlot } from './bossSkills.js';
+import { artMode } from './battle.js';
 
 const HERO_DEF = Object.fromEntries(HEROES.map(h => [h.id, h]));
 const RIGGED = new Set(['rowan', 'brannoc', 'ilsa', 'merrow', 'calla', 'pip', 'tamsin', 'oskar']);
@@ -112,6 +114,13 @@ function runeTex() {
     g.font = 'bold 26px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; g.save(); g.translate(c + Math.cos(a) * 196, c + Math.sin(a) * 196); g.rotate(a + Math.PI / 2); g.fillText(glyphs[i], 0, 0); g.restore(); }
   }));
+}
+// 2.5D sprite standing on its feet, h tall, width from the image's aspect ratio (flip = drawn facing right)
+function sprite2d(src, h, flip) {
+  const t = spriteTex(src), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true })); sp.center.set(0.5, 0.02);
+  const set = () => { const im = t.image, a = im?.width ? im.width / im.height : 0.75; sp.scale.set(h * a * (flip ? -1 : 1), h, 1); };
+  set(); if (!t.image?.width) { const iv = setInterval(() => { if (t.image?.width) { set(); clearInterval(iv); } }, 100); setTimeout(() => clearInterval(iv), 8000); }
+  return sp;
 }
 function spriteTex(src) { if (!SPRITE_TEX[src]) { SPRITE_TEX[src] = new THREE.TextureLoader().load(src); SPRITE_TEX[src].colorSpace = THREE.SRGBColorSpace; } return SPRITE_TEX[src]; }
 
@@ -351,7 +360,7 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     t.kb = 0.45 * pow;
   }
   const tasks = [], parts = [], texts = [];
-  let enemies = [], turn = null, target = null, cmdResolve = null, rally = 0;
+  let enemies = [], turn = null, target = null, cmdResolve = null, rally = 0, hint = '';
   const cam = { pos: new THREE.Vector3(-8, 4.5, 9.5), look: new THREE.Vector3(-6, 1, -0.5), fk: 1 };
 
   // ----- timing helpers (game time: scaled by speed & slow motion) -----
@@ -540,7 +549,7 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     };
     u.hp = u.max; u.mp = u.mpMax; u.pos = () => u.obj.position.clone();
     const g = u.obj;
-    if (h.heroId && RIGGED.has(h.heroId)) {
+    if (h.heroId && RIGGED.has(h.heroId) && artMode() === '3d') {
       Promise.all([loadRig(h.heroId), loadShared()]).then(([rig, sh]) => {
         if (!rig || ended) return;
         const mm = skClone(rig.tpl); mm.scale.multiplyScalar(1.9); mm.rotation.y = Math.PI / 2 - 0.35; g.add(mm);
@@ -552,7 +561,7 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
         g.userData.anim = a;
       });
     } else if (h.heroId) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: spriteTex(`assets/heroes/${h.heroId}.png`) })); sp.center.set(0.5, 0); sp.scale.set(1.7, 1.7, 1); g.add(sp);
+      g.add(sprite2d(`assets/heroes/${h.heroId}.png`, 1.9));
     } else {
       g.add(mesh(new THREE.CapsuleGeometry(0.3, 0.7, 4, 8), lam(JOBS[h.job].color), 0, 0.65, 0));
       g.add(mesh(new THREE.SphereGeometry(0.22, 8, 6), lam('#f0c9a0'), 0, 1.35, 0));
@@ -577,7 +586,8 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     u.hp = u.max; u.pos = () => u.obj.position.clone().setY(0);
     const body = new THREE.Group(); body.name = 'body'; u.obj.add(body);
     const shadow = new THREE.Mesh(GEO.disc, new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false })); shadow.scale.setScalar(height * 0.35); shadow.position.y = 0.02; u.obj.add(shadow);
-    loadModel(d.model || type).then(t => {
+    if (artMode() === '2d') body.add(sprite2d(`assets/monsters/${type}.png`, height * 1.25, type === 'goblinBomber' || type === 'shadowWolf'));
+    else loadModel(d.model || type).then(t => {
       if (!t) { body.add(mesh(new THREE.DodecahedronGeometry(height / 2), lam('#3a2f40'), 0, height / 2, 0)); return; }
       const mm = tintModel(t.clone(), d.tint); mm.scale.multiplyScalar(height); mm.rotation.y = -Math.PI / 2 + 0.35; body.add(mm);
     });
@@ -599,7 +609,8 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     act.reset().setEffectiveTimeScale(ts).setEffectiveWeight(1).fadeIn(0.08).play(); a.cur = act;
     return Math.min(0.7, dur / ts * (kind === 'ult' ? 0.5 : 0.42));
   }
-  const say = (t, s = 1.6) => { bannerTxt = t; bannerT = s; };
+  const DBG = location.search.includes('debug');
+  const say = (t, s = 1.6) => { bannerTxt = t; bannerT = s; if (DBG) console.log('SAY', t); };
   function floatText(p, txt, color, big) { texts.push({ p: p.clone(), txt, color, t: 1.0, big }); }
 
   // ----- damage -----
@@ -607,33 +618,43 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     if (!t.alive) return 0;
     if (t.trait === 'ethereal' && !magic && Math.random() < 0.35) { floatText(t.pos().add(V(0, t.height + 0.3, 0)), 'MISS', '#aab0c0', false); return 0; }
     const crit = Math.random() < 0.12;
-    const res = magic ? t.magRes : t.physRes;
+    // resO = a skill's replacement resistances (used as-is, not multiplied by the dungeon's 0.65 again)
+    const res = t.resO ? (magic ? t.resO.mag : t.resO.phys) : magic ? t.magRes : t.physRes;
     const atkMult = src.kind === 'hero' && rally > 0 ? 1.3 : 1;
-    const trait = (t.stone ? 0.2 : 1) * (t.flying && src.melee && mult <= 2 ? 0.6 : 1);
+    const trait = (t.stone ? 0.2 : 1) * (t.flying && src.melee && mult <= 2 && !(t.groundTurns > 0) ? 0.6 : 1);
     let dmg = src.atk * mult * atkMult * trait * rnd(0.9, 1.1) * (1 - res) * (crit ? 1.6 : 1);
+    if (t.physFTurns > 0) { if (magic) { t.physFTurns = 0; floatText(t.pos().add(V(0, t.height + 0.7, 0)), 'MIST CLEARED', '#fff6c0', false); } else dmg *= 0.45; }
+    if (t.coverTurns > 0) { if (t.coverBy?.alive) dmg *= t.coverF; else t.coverTurns = 0; }
+    if (t.groundTurns > 0) dmg *= 1.15;
     dmg = Math.max(1, Math.round(dmg));
+    if (t.shield > 0) { const a = Math.min(t.shield, dmg); t.shield -= a; dmg -= a; if (a) floatText(t.pos().add(V(0, t.height + 0.6, 0)), `SHIELD -${Math.round(a)}`, '#9fd8ff', false); }
     t.hp -= dmg; t.hitT = 0.25;
     floatText(t.pos().add(V(0, t.height + 0.3, 0)), crit ? `${dmg}!` : `${dmg}`, crit ? '#ffe14f' : '#ffffff', crit || mult > 2 || heavy);
     if (src.kind === 'hero') src.ult = Math.min(ULT_MAX, src.ult + (mult > 2 ? 0 : 6));
     if (t.hp <= 0) killEnemy(t);
     return dmg;
   }
-  function hurtHero(src, u, mult) {
-    if (!u.alive) return;
+  // cap = max share of the hero's max HP for this hit (boss skills); returns the HP really lost
+  function hurtHero(src, u, mult, cap, noSteal) {
+    if (!u.alive) return 0;
     let dmg = src.atk * (src.mAtk || 1) * mult * rnd(0.9, 1.1) * 60 / (60 + u.s.def);
     if (u.guard) dmg *= 0.45;
+    if (cap) dmg = Math.min(dmg, u.max * cap);
     dmg = Math.max(1, Math.round(dmg));
+    const lost = Math.min(u.hp, dmg);
     u.hp -= dmg; u.hitT = 0.25; u.ult = Math.min(ULT_MAX, u.ult + 12);
-    if (src.trait === 'lifesteal' || src.trait === 'bloodLord') { src.hp = Math.min(src.max, src.hp + dmg * 0.6); spark(src.pos().add(V(0, src.height * 0.6, 0)), '#ff2040', 6, 1.5, 0.3, 0.6, 2, 1); }
+    if (!noSteal && (src.trait === 'lifesteal' || src.trait === 'bloodLord')) { src.hp = Math.min(src.max, src.hp + lost * 0.6); spark(src.pos().add(V(0, src.height * 0.6, 0)), '#ff2040', 6, 1.5, 0.3, 0.6, 2, 1); }
     floatText(u.pos().add(V(0, 2.1, 0)), `${dmg}`, '#ff6b6b', false);
     spark(u.pos().add(V(0, 1, 0)), '#ff5a3d', 8, 3, 0.3, 0.4);
     if (u.hp <= 0) {
       u.hp = 0; u.alive = false; say(`${u.name} has fallen!`, 1.4); sfx('heroDown');
       const o = u.obj; tween(0.5, k => { o.rotation.z = k * 1.3; o.position.y = -k * 0.2; });
     }
+    return lost;
   }
   function healHero(u, amt) {
     if (!u.alive) return;
+    if (enemies.some(o => o.alive && o.healDebTurns > 0)) amt *= 0.5;
     const v = Math.round(Math.min(u.max - u.hp, amt)); u.hp += v;
     floatText(u.pos().add(V(0, 2.1, 0)), `+${v}`, '#7fffb0', false);
   }
@@ -643,8 +664,11 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     floatText(u.pos().add(V(0, 2.1, 0)), 'REVIVE', '#fff6a0', true); pillarFx(u.pos(), 0.8, '#fff6a0');
   }
   function killEnemy(e) {
+    if (!e.alive) return;
     e.alive = false; kills++; sfx('enemyDie'); sfx('gem', 0.1);
-    if (e.guardian) stones.large += boss ? 4 : 1 + Math.floor(floor.f / 3); else stones.small += 1 + Math.floor(floor.f / 2);
+    if (pend) { if (pend.e === e) { pend = null; hint = ''; } else if (pend.countKills && pend.kills < 3) pend.kills++; }
+    if (e.hexBy?.alive) { living().forEach(u => hurtHero(e.hexBy, u, 0.25, 0.05)); say('☠ Ossuary Mark bursts!', 1.2); }
+    if (e.noLoot) {} else if (e.guardian) stones.large += boss ? 4 : 1 + Math.floor(floor.f / 3); else stones.small += 1 + Math.floor(floor.f / 2);
     const o = e.obj, p = e.pos().add(V(0, e.height * 0.5, 0));
     spark(p, '#c77dff', 14, 3, 0.35, 0.8); spark(p, '#ffffff', 6, 2, 0.25, 0.5);
     tween(0.5, k => { o.scale.setScalar(Math.max(0.01, 1 - k)); o.position.y += 0.01; }).then(() => { o.visible = false; });
@@ -782,13 +806,14 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     enemies.push(n); circleFx(n.pos(), 1.4, '#b06bff', 1); spark(n.pos(), '#b06bff', 12, 2, 0.35, 0.7, 1, 2);
   }
   // Returns true when the trait used up the monster's turn
-  async function enemyTrait(e, alive) {
+  async function enemyTrait(e, alive, passiveOnly) {
     const t = e.trait, fs = foes();
     e.mAtk = fs.some(o => o.trait === 'warcry') ? 1.2 : 1;
     if (t === 'swarm') e.mAtk *= 1 + Math.min(0.5, 0.08 * (fs.filter(o => o.d.family === 'spider').length - 1));
     if (t === 'pack' && fs.filter(o => o.type === 'shadowWolf' || o.type === 'werewolf').length >= 3) e.mAtk *= 1.25;
     if ((t === 'rage' || t === 'bloodMoon') && e.hp < e.max / 2) { e.mAtk *= 1.5; if (!e.raged) { e.raged = true; e.spd *= 1.4; TXT(e, 'BLOOD RAGE', '#ff4040'); spark(e.pos().add(V(0, 1, 0)), '#ff3030', 20, 3, 0.4, 0.7); await wait(0.4); } }
     if (t === 'regen' || t === 'bloodMoon') { const v = Math.round(e.max * (t === 'regen' ? 0.1 : 0.05)); if (e.hp < e.max) { e.hp = Math.min(e.max, e.hp + v); floatText(e.pos().add(V(0, e.height + 0.3, 0)), `+${v}`, '#7fffb0'); } }
+    if (passiveOnly) return false; // a guardian's skill / rage turn: no old trait action (fixes Fire Breath replacing Rage)
     if (t === 'stoneSkin') { e.stone = e.turns % 2 === 0; if (e.stone) { TXT(e, 'STONE SKIN', '#c0c0c8'); ringFx(e.pos(), 1.6, '#c0c0c8'); await wait(0.5); return true; } }
     if (t === 'mender') { const hurt = fs.filter(o => o !== e && o.hp < o.max * 0.6).sort((a, b) => a.hp / a.max - b.hp / b.max)[0];
       if (hurt) { const v = Math.round(hurt.max * 0.25); hurt.hp = Math.min(hurt.max, hurt.hp + v); TXT(e, 'MEND', '#7fffb0'); healFx(hurt.pos(), '#7fffb0'); floatText(hurt.pos().add(V(0, hurt.height + 0.3, 0)), `+${v}`, '#7fffb0'); sfx('heal'); await wait(0.6); return true; } }
@@ -814,11 +839,19 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     return false;
   }
   async function enemyTurn(e) {
+    await enemyAct(e);
+    if (e.alive && e.guardian && BOSS_SKILLS[e.type]?.exp && !ended && living().length) announce(e);
+  }
+  async function enemyAct(e) {
     const alive = living(); if (!alive.length) return;
     e.turns++;
     const body = e.obj.getObjectByName('body');
-    if (await enemyTrait(e, alive)) return;
+    const skilled = e.guardian && BOSS_SKILLS[e.type]?.exp;
+    if (skilled) bossTickTurn(e);
+    const slot = skilled ? expSlot(e.turns, e.hp / e.max) : null;
+    if (await enemyTrait(e, alive, !!slot)) return;
     if (!e.alive) return;
+    if (pend && pend.e === e && slot && slot !== 'rage') return resolvePend(e);
     const taunter = alive.find(x => x.taunt > 0);
     const special = e.guardian && e.turns % 3 === 0;
     if (special) {
@@ -844,10 +877,151 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     if (e.trait === 'dive' && e.first) { mul = 2; e.first = false; TXT(e, 'DIVE BOMB'); }
     slashFx(tgt.pos().add(V(0, 1, 0)), e.trait === 'venom' ? '#8dff6a' : '#ff5a3d', 0.9); sfx('swing'); hurtHero(e, tgt, mul); shake = Math.max(shake, 0.15);
     if (e.trait === 'ambush' && Math.random() < 0.25 && tgt.alive) { await wait(0.15); TXT(e, 'AMBUSH'); slashFx(tgt.pos().add(V(0, 1.2, 0)), '#ffd27a', 0.9); hurtHero(e, tgt, 1); }
-    if (e.trait === 'venom' && tgt.alive) { tgt.poison = 3; floatText(tgt.pos().add(V(0, 2.5, 0)), 'POISON', '#8dff6a'); }
+    if (e.trait === 'venom' && tgt.alive) { tgt.poison = 3; tgt.poisonPct = 0.06; floatText(tgt.pos().add(V(0, 2.5, 0)), 'POISON', '#8dff6a'); }
     if (e.trait === 'web' && tgt.alive) { tgt.next += 30; floatText(tgt.pos().add(V(0, 2.5, 0)), 'WEBBED', '#e0e0e0'); }
     await wait(0.2);
     await tween(0.25, k => e.obj.position.lerpVectors(dest, home, ease(k)));
+  }
+
+  // ----- guardian skills (js/bossSkills.js): announced one boss turn ahead, answered by the party's actions -----
+  let pend = null; // { e, slot, s, marks:Set, wantBoss, guardFor:Set, acts, atkOnBoss, magicOnBoss, ults, kills, onAct, onDeath, resolve }
+  const interval = u => 100 / u.spd;
+  function bossTickTurn(e) {
+    for (const k of ['shieldTurns', 'coverTurns', 'physFTurns', 'resOTurns', 'groundTurns', 'healDebTurns']) if (e[k] > 0) e[k]--;
+    if (!(e.shieldTurns > 0)) e.shield = 0;
+    if (!(e.resOTurns > 0) && !e.coreOpen) e.resO = null;
+    enemies.forEach(o => { if (o.hexBy === e) o.hexBy = null; });
+  }
+  function markHeroes(list, txt) { list.forEach(u => { pend.marks.add(u); floatText(u.pos().add(V(0, 2.6, 0)), txt, '#ff9a6b', true); }); }
+  function markFoes(list, txt) { list.forEach(o => { pend.marks.add(o); TXT(o, txt, '#ff9a6b'); }); }
+  function announce(e) {
+    const sk = BOSS_SKILLS[e.type]?.exp; if (!sk) return;
+    let slot = expSlot(e.turns + 1, e.hp / e.max);
+    if (slot === 'C' && e.cUsed) slot = 'B';
+    if (!slot || slot === 'rage') return;
+    const s = sk[slot], L = living(), adds = foes().filter(o => o !== e);
+    pend = { e, slot, s, marks: new Set(), guardFor: new Set(), acts: 0, atkOnBoss: 0, magicOnBoss: 0, ults: 0, kills: 0, wantBoss: false, guards: 0 };
+    const P = pend, by = (f, d = 1) => (a, b) => (f(b) - f(a)) * d;
+    const guarded = u => P.guardFor.has(u) && u.guard;
+    const strikeCap = (list, mult, cap) => list.forEach(u => { if (u.alive) hurtHero(e, u, mult, cap); });
+    switch (`${e.type}.${slot}`) {
+      case 'ashwebQueen.A': case 'mireWyvern.A': {
+        const n = e.type === 'mireWyvern' ? 2 : 1, ratio = e.type === 'mireWyvern' ? 0.2 : 0.25, t = [...L].sort(by(u => u.spd)).slice(0, n);
+        markHeroes(t, '⚠ MARKED'); t.forEach(u => P.guardFor.add(u));
+        P.resolve = () => t.forEach(u => { if (u.alive && !guarded(u)) { u.next += ratio * interval(u); floatText(u.pos().add(V(0, 2.4, 0)), 'DELAYED', '#e0e0e0'); } });
+        break; }
+      case 'ashwebQueen.B': {
+        const t = [...L].sort(by(u => u.hp / u.max, -1)).slice(0, 2); markHeroes(t, '⚠ VENOM'); t.forEach(u => P.guardFor.add(u));
+        P.resolve = () => t.forEach(u => { if (u.alive && !guarded(u)) { u.poison = 2; u.poisonPct = 0.04; floatText(u.pos().add(V(0, 2.5, 0)), 'POISON', '#8dff6a'); } });
+        break; }
+      case 'ashwebQueen.C': case 'boneBishop.C': case 'mireWyvern.C': case 'runeGolem.C': case 'werewolfAlpha.C': case 'vampireCount.B': case 'selvira.B': {
+        P.wantBoss = true; markFoes([e], s.hud);
+        const need = e.type === 'werewolfAlpha' ? 1 : 2;
+        if (e.type === 'runeGolem') { e.resO = { phys: 0.2, mag: 0 }; e.coreOpen = true; }
+        P.broken = () => P.atkOnBoss >= need || (e.type === 'vampireCount' && P.magicOnBoss > 0);
+        P.resolve = () => {
+          e.coreOpen = false;
+          if (P.broken()) {
+            say(`✦ ${s.name} stopped!`, 1.4); spark(e.pos().add(V(0, e.height * 0.6, 0)), '#ffffff', 24, 3, 0.35, 0.7);
+            if (e.type === 'mireWyvern') { e.groundTurns = 1; TXT(e, 'GROUNDED +15% dmg'); }
+            if (e.type === 'runeGolem') { e.hp -= e.max * 0.025; TXT(e, 'OVERLOAD!', '#5ad1ff'); if (e.hp <= 0) killEnemy(e); e.resO = null; }
+            return;
+          }
+          if (e.type === 'runeGolem') e.resO = null;
+          if (e.type === 'ashwebQueen') { e.shield = e.max * 0.08; e.shieldTurns = 2; TXT(e, 'SHELL', '#e0c0ff'); }
+          else if (e.type === 'boneBishop') { e.healDebTurns = 2; say('☠ Healing halved for 2 turns', 1.4); }
+          else if (e.type === 'vampireCount') { e.physF = 0.45; e.physFTurns = 2; TXT(e, 'VELVET MIST', '#d0a0ff'); }
+          else if (e.type === 'selvira') { const k = Math.min(2, P.ults); strikeCap(living(), 0.25 + 0.15 * k, 0.1); shake = 0.4; }
+          else { const m = { mireWyvern: 0.62, runeGolem: 0.65, werewolfAlpha: 0.55 }[e.type], cap = { mireWyvern: 0.12, runeGolem: 0.13, werewolfAlpha: 0.12 }[e.type]; strikeCap(living(), m, cap); shake = 0.5; }
+        };
+        break; }
+      case 'goblinWarlord.A': case 'runeGolem.A': case 'werewolfAlpha.A': {
+        const t = e.type === 'werewolfAlpha' ? [...L].sort(by(u => u.hp / u.max, -1))[0] : [...L].sort(by(u => u.s.def))[0];
+        markHeroes([t], '⚠ TARGET'); P.guardFor.add(t);
+        const [m, cap] = { goblinWarlord: [1.05, 0.17], runeGolem: [0.95, 0.16], werewolfAlpha: [1.05, 0.16] }[e.type];
+        P.resolve = () => { if (t.alive) { slashFx(t.pos().add(V(0, 1, 0)), '#ff5a3d', 1.2); hurtHero(e, t, m, cap); shake = 0.4; } };
+        break; }
+      case 'goblinWarlord.B': case 'vampireCount.A': {
+        const bearer = e.type === 'vampireCount' ? [...adds].sort(by(o => o.hp / o.max, -1))[0] : adds[0];
+        if (!bearer) { pend = null; return; }
+        markFoes([bearer], e.type === 'vampireCount' ? '♥ PACT' : '⚑ BEARER'); P.wantKill = bearer;
+        P.resolve = () => {
+          if (!bearer.alive) return say(`✦ ${s.name} stopped!`, 1.4);
+          if (e.type === 'vampireCount') { bearer.noLoot = true; killEnemy(bearer); e.shield = e.max * 0.05; e.shieldTurns = 2; TXT(e, 'BLOOD SHIELD', '#ff4060'); }
+          else { e.coverF = 0.65; e.coverTurns = 2; e.coverBy = bearer; TXT(e, 'SHIELD PARADE', '#ffd27a'); }
+        };
+        break; }
+      case 'goblinWarlord.C': {
+        markFoes(adds, '✕'); P.countKills = true;
+        P.resolve = () => { const n = Math.max(0, 3 - P.kills); for (let i = 0; i < n; i++) later(i * 0.25, () => { living().forEach(u => hurtHero(e, u, 0.2, 0.04)); shake = 0.3; sfx('cannonFire'); }); if (n < 3) say(`${3 - n} cannonball${3 - n > 1 ? 's' : ''} removed!`, 1.2); };
+        break; }
+      case 'werewolfAlpha.B': case 'boneBishop.B': {
+        const pair = adds.slice(0, 2); if (!pair.length) { pend = null; return; }
+        markFoes(pair, e.type === 'boneBishop' ? '☠' : '⟷');
+        P.resolve = () => {
+          if (e.type === 'werewolfAlpha') { if (pair.some(o => !o.alive)) return say('✦ Pack Relay broken!', 1.4); pair.forEach(o => { o.next = Math.max(0, o.next - 0.2 * interval(o)); TXT(o, 'HASTE'); }); }
+          else pair.forEach(o => { if (o.alive) { o.hexBy = e; TXT(o, 'OSSUARY MARK', '#b06bff'); } });
+        };
+        break; }
+      case 'boneBishop.A': case 'selvira.A': {
+        const sel = e.type === 'selvira' ? [...L].sort(by(u => u.mp)).slice(0, 2) : [...L].filter(u => u.ult > 0).sort(by(u => u.ult)).slice(0, 2);
+        if (!sel.length) { pend = null; return; }
+        markHeroes(sel, '⚠ MARKED'); sel.forEach(u => P.guardFor.add(u)); P.safe = new Set();
+        P.onAct = (u, c) => { if (sel.includes(u) && (c === 'guard' || (e.type === 'selvira' ? c === 'skill' : c === 'ult'))) P.safe.add(u); };
+        P.resolve = () => sel.forEach(u => { if (!u.alive || P.safe.has(u)) return;
+          if (e.type === 'selvira') { u.mp = Math.max(0, u.mp - 8); floatText(u.pos().add(V(0, 2.4, 0)), '-8 MP', '#7fb4ff'); }
+          else { u.ult = Math.max(0, u.ult - 12); floatText(u.pos().add(V(0, 2.4, 0)), '-ULT', '#b06bff'); } });
+        break; }
+      case 'vampireCount.C': {
+        const t = [...L].sort(by(u => u.hp)).slice(0, 2); markHeroes(t, '⚠ DRAIN');
+        P.resolve = () => { let healed = 0; t.forEach(u => { if (!u.alive) return; const lost = hurtHero(e, u, 0.8, 0.15, true); healed += lost * 0.5; });
+          const v = Math.min(healed, e.max * 0.025); e.hp = Math.min(e.max, e.hp + v); if (v > 0) floatText(e.pos().add(V(0, e.height + 0.3, 0)), `+${Math.round(v)}`, '#ff4060'); };
+        break; }
+      case 'mireWyvern.B': {
+        const t = [...L].sort(by(u => u.s.def)).slice(0, 2); markHeroes(t, '⚠ CINDER'); t.forEach(u => P.guardFor.add(u));
+        P.resolve = () => t.forEach(u => { if (!u.alive) return; boomFx(u.pos().add(V(0, 1, 0)), 1.2, '#ff7a2a'); hurtHero(e, u, 0.45, 0.14); if (!guarded(u)) { u.poison = 2; u.poisonPct = 0.03; u.burn = true; floatText(u.pos().add(V(0, 2.5, 0)), 'BURN', '#ff7a2a'); } });
+        break; }
+      case 'runeGolem.B':
+        markFoes([e], '⚔ USE PHYSICAL');
+        P.resolve = () => { e.resO = { phys: 0.1, mag: 0.45 }; e.resOTurns = 2; TXT(e, 'PRISM SHIFT', '#5ad1ff'); };
+        break;
+      case 'selvira.C': {
+        P.wantBoss = true; markFoes([e], '🔔 ATTACK + GUARD');
+        P.resolve = () => {
+          const alone = living().length === 1;
+          const ans = alone && P.guards > 0 ? 2 : (P.atkOnBoss > 0 ? 1 : 0) + (P.guards > 0 ? 1 : 0);
+          if (ans >= 2) { say('🔔🔔 Both bells answered!', 1.6); living().forEach(u => healHero(u, u.max * 0.08)); return; }
+          strikeCap(living(), ans ? 0.3 : 0.65, 0.12); shake = 0.5; say(ans ? '🔔 One bell answered' : 'The bells go unanswered...', 1.4);
+        };
+        break; }
+      default: pend = null; return;
+    }
+    if (slot === 'C') e.cUsed = true;
+    say(`⚠ ${e.name}: ${s.name}! ${s.hud}`, 2.4);
+    hint = s.tip;
+    circleFx(e.pos(), 3.4, BOSS_SKILLS[e.type].accent, 1.4); sfx('ultCharge');
+  }
+  function heroActed(u, c, t) {
+    if (!pend) return;
+    pend.acts++;
+    const onBoss = t === pend.e;
+    if (c === 'attack' && onBoss) pend.atkOnBoss++;
+    if (onBoss && (c === 'attack' || c === 'skill') && u.s.dmgType === 'magic') pend.magicOnBoss++;
+    if (c === 'skill' && u.h.job === 'mage') pend.magicOnBoss++;
+    if (c === 'ult') pend.ults++;
+    if (c === 'guard') pend.guards++;
+    pend.onAct?.(u, c);
+  }
+  async function resolvePend(e) {
+    const P = pend; pend = null; hint = '';
+    if (!P.acts) { say(`${P.s.name} fizzles (no time to answer)`, 1.2); return; }
+    say(`${e.name}: ${P.s.name}!`, 1.3);
+    const body = e.obj.getObjectByName('body');
+    await tween(0.4, k => { body.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.18); });
+    circleFx(e.pos(), 4, BOSS_SKILLS[e.type].accent, 1); spark(e.pos().add(V(0, e.height * 0.6, 0)), BOSS_SKILLS[e.type].accent, 30, 3, 0.45, 0.8, 1, 2);
+    P.resolve();
+    renderParty();
+    await wait(0.8);
   }
 
   // ----- command input (DOM) -----
@@ -867,7 +1041,7 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
     for (const u of heroes) {
       const img = u.h.heroId ? `<img src="assets/heroes/${u.h.heroId}.png">` : `<i style="background:${JOBS[u.h.job].color}">${u.name[0]}</i>`;
       const el = document.createElement('div');
-      el.className = 'dp' + (turn === u ? ' act' : '') + (u.alive ? '' : ' ko') + (u.ult >= ULT_MAX ? ' ready' : '');
+      el.className = 'dp' + (turn === u ? ' act' : '') + (u.alive ? '' : ' ko') + (u.ult >= ULT_MAX ? ' ready' : '') + (pend?.marks.has(u) ? ' marked' : '');
       el.style.setProperty('--rc', RARITY_COLOR[u.h.rarity]);
       el.innerHTML = `${img}<div class="dpi"><b>${u.name.replace('Sister ', '').split(' ')[0]}</b> <small>Lv${u.h.level}</small>
         <div class="bar hp"><span style="width:${u.hp / u.max * 100}%"></span><em>${Math.max(0, Math.round(u.hp))}</em></div>
@@ -901,6 +1075,9 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
   }
   function autoPick(u) {
     const sk = SKILLS[u.h.job], fs = foes();
+    if (pend && pend.guardFor.has(u) && !pend.safe?.has(u)) return 'guard';
+    if (pend?.slot === 'C' && pend.e.type === 'selvira' && pend.atkOnBoss > 0 && !pend.guards) return 'guard';
+    if (pend?.wantBoss || pend?.wantKill?.alive) return 'attack';
     if (u.ult >= ULT_MAX && (u.h.job !== 'healer' || living().some(x => x.hp < x.max * 0.5) || heroes.some(x => !x.alive) || fs.some(e => e.guardian))) return 'ult';
     if (u.h.job === 'healer') return u.mp >= sk.mp && living().some(x => x.hp < x.max * 0.6) ? 'skill' : 'attack';
     if (u.mp >= sk.mp && (['archer', 'mage'].includes(u.h.job) ? fs.length >= 2 : u.h.job === 'commander' ? rally <= 0 : Math.random() < 0.4)) return 'skill';
@@ -936,7 +1113,7 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
       turn = actor; renderParty();
       if (actor.kind === 'hero') {
         actor.guard = false;
-        if (actor.poison > 0) { actor.poison--; const v = Math.max(1, Math.round(actor.max * 0.06)); actor.hp -= v; floatText(actor.pos().add(V(0, 2.1, 0)), `-${v}`, '#8dff6a'); spark(actor.pos().add(V(0, 1, 0)), '#8dff6a', 6, 1, 0.3, 0.5, 1, 1);
+        if (actor.poison > 0) { actor.poison--; const v = Math.max(1, Math.round(actor.max * (actor.poisonPct ?? 0.06))); if (actor.poison === 0) actor.poisonPct = undefined; actor.hp -= v; floatText(actor.pos().add(V(0, 2.1, 0)), `-${v}`, '#8dff6a'); spark(actor.pos().add(V(0, 1, 0)), '#8dff6a', 6, 1, 0.3, 0.5, 1, 1);
           if (actor.hp <= 0) { actor.hp = 0; actor.alive = false; const o = actor.obj; tween(0.5, k => { o.rotation.z = k * 1.3; }); turn = null; renderParty(); continue; } }
         if (actor.taunt > 0) actor.taunt--;
         if (!target?.alive) target = foes()[0];
@@ -945,11 +1122,15 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
         sel.visible = false; setCmd('');
         if (ended) return false;
         if (!target?.alive) target = foes()[0];
-        if (auto || !target) target = foes().sort((a, b) => a.hp - b.hp)[0];
+        if (auto && pend?.wantBoss && pend.e.alive) target = pend.e;
+        else if (auto && pend?.wantKill?.alive) target = pend.wantKill;
+        else if (auto || !target) target = foes().sort((a, b) => a.hp - b.hp)[0];
+        const tg = target;
         if (c === 'attack') await heroAttack(actor, target);
         else if (c === 'skill') await heroSkill(actor, target);
         else if (c === 'ult') await heroUlt(actor);
         else { actor.guard = true; actor.mp = Math.min(actor.mpMax, actor.mp + 10); ringFx(actor.pos(), 1.2, '#7fe6ff'); floatText(actor.pos().add(V(0, 2.2, 0)), 'GUARD', '#7fe6ff'); await wait(0.4); }
+        heroActed(actor, c, tg);
         actor.mp = Math.min(actor.mpMax, actor.mp + 3);
         actor.ult = Math.min(ULT_MAX, actor.ult + 8);
         if (rally > 0 && actor === living().find(x => x.h.job === 'commander')) rally--;
@@ -1246,6 +1427,10 @@ export function runDungeon({ container, ui, party, floor, family = 'spider', onE
       ctx.strokeText(t.txt, x, y); ctx.fillText(t.txt, x, y); ctx.globalAlpha = 1;
     }
     drawBursts(raw, false);
+    if (hint && phase === 'battle') {
+      ctx.font = `700 ${Math.round(14 * sc)}px sans-serif`; ctx.textAlign = 'center'; const tw = ctx.measureText(hint).width + 30, y = Math.max(R.h * 0.2, 100) + 30 * sc;
+      ctx.fillStyle = 'rgba(90,0,20,0.75)'; ctx.fillRect(R.w / 2 - tw / 2, y - 18 * sc, tw, 26 * sc); ctx.fillStyle = '#ffd9e0'; ctx.fillText('⚠ ' + hint, R.w / 2, y);
+    }
     if (bannerT > 0) {
       ctx.globalAlpha = Math.min(1, bannerT * 3);
       ctx.font = `900 ${Math.round(22 * sc)}px serif`; const tw = ctx.measureText(bannerTxt).width + 60;

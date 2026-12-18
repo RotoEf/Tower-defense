@@ -272,3 +272,7 @@ body:has(#dungeon:not(.hidden)) #sfx-toggle { top: 40px; bottom: auto; left: aut
 #d-loot b { font-size: 1.25rem; text-shadow: 0 0 10px currentColor; }
 #d-loot.show { animation: lootPop 1.8s ease-out forwards; }
 @keyframes lootPop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }
+
+/* v0.4: art style toggle + lesson missions */
+#btn-art.small { font-size: 13px; padding: 6px 14px; opacity: 0.85; margin-top: 4px; }
+.modal-body .mission { background: rgba(255, 216, 79, 0.12); border-left: 3px solid #ffd84f; padding: 6px 10px; border-radius: 4px; }

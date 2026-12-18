@@ -144,6 +144,18 @@ export const BLESSINGS = [
   { id: 'solenneGrace', name: 'Solenne\'s Grace', desc: 'The wall gets +30% HP and slow regeneration.' },
 ];
 
+// Enemy scale per stage: geometric interpolation between chapter anchors (review v0.4).
+// Old curve was 1.16^(n-1): 35x at stage 25 and 1440x at stage 50, far beyond what hero levels can follow.
+const SCALE_ANCHORS = [[1, 1], [4, 1.56], [5, 1.6], [10, 2.45], [25, 6.25], [50, 19.6]];
+export function stageScale(n) {
+  if (n <= 1) return 1;
+  for (let i = 1; i < SCALE_ANCHORS.length; i++) {
+    const [a, va] = SCALE_ANCHORS[i - 1], [b, vb] = SCALE_ANCHORS[i];
+    if (n <= b) return va * Math.pow(vb / va, (n - a) / (b - a));
+  }
+  return 19.6 * Math.pow(1.05, n - 50);
+}
+
 // Stage definitions. Stage 0 = tutorial. Every 5th stage is a boss stage ("Tidal Surge").
 export function stageDef(n) {
   if (n === 0) {
@@ -155,7 +167,7 @@ export function stageDef(n) {
     };
   }
   const boss = n % 5 === 0;
-  const scale = Math.pow(1.16, n - 1);
+  const scale = stageScale(n);
   const spawns = [];
   const base = 14 + n * 3;
   // tougher monsters come in smaller numbers
@@ -175,7 +187,8 @@ export function stageDef(n) {
   if (boss) {
     const b = F.boss;
     bossName = ENEMIES[b].name;
-    spawns.push({ type: b, count: 1, delay: 12 });
+    // The first queen arrives a little later and a little weaker so stage 5 is a lesson, not a wall.
+    spawns.push(n === 5 ? { type: b, count: 1, delay: 16, scale: 0.83 } : { type: b, count: 1, delay: 12 });
   }
   const names = { 1: 'First Wave', 2: 'Webs in the Grass', 3: 'Sea of Spiders', 4: 'Venom Fangs', 5: 'Tidal Surge: Return of the Queen',
     6: 'Goblin Raiders', 7: 'Fire in the Fields', 8: 'Shamans in the Dark', 9: 'Goblin Horde', 10: 'Tidal Surge: Warchief Gnashgut',
@@ -183,13 +196,23 @@ export function stageDef(n) {
     18: 'Ghosts and Steel', 21: 'Crimson Night', 22: 'Stone Wings', 26: 'Dragon Smoke', 27: 'Wyvern Raid' };
   const intro = units.map(t => `${ENEMIES[t].name} — ${MONSTER_TRAITS[ENEMIES[t].trait].name}: ${MONSTER_TRAITS[ENEMIES[t].trait].desc}`);
   return {
-    n, boss, scale, spawns, bossName, family: fam,
+    n, boss, scale, spawns, bossName, family: fam, mission: MISSIONS[n] || null,
     name: `Stage ${n} — ${names[n] || (boss ? 'Tidal Surge: ' + bossName : `${F.name} at Thornegate`)}`,
     intro: (boss ? `BOSS STAGE (Tidal Surge)! ${bossName} (${MONSTER_TRAITS[ENEMIES[F.boss].trait].desc.replace('BOSS: ', '')}) leads the ${F.name}.` : `Enemy: ${F.name}.`)
       + `<br><small>${intro.join('<br>')}</small>`,
   };
 }
 export const MAX_STAGE = 50;
+
+// Optional lesson missions for the first chapter. Each trains one decision; +60 gold, only on a win.
+export const MISSION_GOLD = 60;
+export const MISSIONS = {
+  1: { id: 'pit3', goal: 3, text: 'Catch 3 different enemies in a Pit Trap', hint: 'Dig a pit where the spiders will walk.' },
+  2: { id: 'markBreaker', goal: 1, text: 'Mark a Web Breaker (tap it) and keep it marked until it falls', hint: 'Tap a monster to focus your heroes on it.' },
+  3: { id: 'cannon3', goal: 1, text: 'Hit 3 enemies with a single Cannon shot', hint: 'Wait for the spiders to bunch up.' },
+  4: { id: 'rootCombo', goal: 1, text: 'Strike a target still bound by Ilsa\'s roots', hint: 'Rose Hedge first, then Merrow\'s Harbor Storm.' },
+  5: { id: 'cancelHatch', goal: 1, text: 'Cancel one HATCH with Rose Hedge', hint: 'Watch the countdown over the queen. Root her when about 1.4s are left.' },
+};
 
 // Dungeon under the Dark Lake (expedition at night between waves). 20 floors:
 // an elite every 5 floors (stronger each time), the hidden town of Lanternrest on B10, Duchess Selvira on B20.
