@@ -1,10 +1,10 @@
 import { JOBS, PICKABLE_JOBS, RARITY_COLOR, COMMANDER_TRAITS, computeSynergies, stageDef, floorDef, DUNGEON_FLOORS, familyOf, FAMILIES, TOWN_FLOOR, TOWN_NAME,
-         DARK_EVENTS, BLESSINGS, STORY, MAX_STAGE, CLASS_UP_LEVELS } from './data.js';
+         DARK_EVENTS, BLESSINGS, STORY, MAX_STAGE, CLASS_UP_LEVELS, MISSION_GOLD } from './data.js';
 import { newGame, save, load, clearSave, heroStats, heroPower, jobTitle, addXp, xpToNext, needsJob, canClassUp,
          mergeBoxes, openBox, MERGE_RULES, makeHero } from './state.js';
 import { ITEMS, SLOTS, SHOP_STOCK, RECIPES, makeItem, itemLabel, enhanceCost, maxPlus, STONES, stonePrice, GADGETS, TRAITS,
          MAX_SCROLL_TRAITS, BUILDINGS, arenaXp, SPELLS, SPELL_LIST, academySlots, spellCostText, tavernPrice, TAVERN_REFRESH, rollTavern, healCost, rollMerchant, FORT, repairCost } from './economy.js';
-import { runBattle, preloadArt } from './battle.js';
+import { runBattle, preloadArt, artMode } from './battle.js';
 import { runDungeon } from './dungeon.js';
 
 const $ = s => document.querySelector(s);
@@ -67,6 +67,8 @@ function title() {
     startTutorial();
   };
   $('#btn-continue').onclick = () => { state = saved; hub(); };
+  const art = $('#btn-art'), lbl = () => { art.textContent = `Art style: ${artMode() === '2d' ? '2.5D sprites' : '3D models'}`; };
+  lbl(); art.onclick = () => { localStorage.setItem('pte-art', artMode() === '2d' ? '3d' : '2d'); lbl(); };
 }
 
 // ---------- Hub (Thornegate HQ) ----------
@@ -425,7 +427,8 @@ async function prepareStage() {
       BLESSINGS.map(b => `<p><b>${b.name}</b>: ${b.desc}</p>`).join(''), BLESSINGS.map(b => [b.name, b.id]));
     blessing = BLESSINGS.find(b => b.id === id);
   }
-  await modal(`<h3>${sd.name}</h3><p>${sd.intro}</p>${state.wallDamage > 0.01 ? `<p class="warn">The wall is still damaged: starting at ${Math.round((1 - state.wallDamage) * 100)}% HP.</p>` : ''}`, [['Fight!', true, 'gold']]);
+  const mis = sd.mission ? `<p class="mission">★ Optional mission: <b>${sd.mission.text}</b> (+${MISSION_GOLD} gold on victory)<br><small>${sd.mission.hint}</small></p>` : '';
+  await modal(`<h3>${sd.name}</h3><p>${sd.intro}</p>${mis}${state.wallDamage > 0.01 ? `<p class="warn">The wall is still damaged: starting at ${Math.round((1 - state.wallDamage) * 100)}% HP.</p>` : ''}`, [['Fight!', true, 'gold']]);
   battle(sd, event, blessing);
 }
 
@@ -483,6 +486,8 @@ async function afterBattle(sd, wall, res) {
     if (sd.boss) state.stones.large += 2;
     lines.push(`<b>Victory!</b> ${res.kills} monsters defeated. Wall left ${Math.round(res.wallHp)}/${Math.round(res.wallMax)}.`,
       `Heroes who fought +${xpEach} XP.`, stoneTxt, `Rewards: ${nBox} N boxes${rBox ? `, ${rBox} R boxes` : ''}${srBox ? `, ${srBox} SR boxes` : ''}${sd.boss ? ', 2 Large Magic Stones' : ''}.`);
+    if (res.mission?.done) { state.gold += MISSION_GOLD; lines.push(`★ Mission complete: ${res.mission.text}. +${MISSION_GOLD} gold!`); }
+    else if (res.mission) lines.push(`<p class="sub">Mission missed: ${res.mission.text}. You can still move on.</p>`);
     state.stage = Math.min(MAX_STAGE + 1, state.stage + 1);
     state.wallDamage = Math.round(Math.max(0, 1 - hpFrac) * 0.5 * 100) / 100;
   } else {
