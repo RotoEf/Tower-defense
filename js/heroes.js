@@ -74,7 +74,7 @@ export const HEROES = [
   {
     id: 'rowan', name: 'Rowan Vale', rarity: 'SSR', job: 'commander', weapon: 'Sword & banner', element: 'Command',
     title: 'Commander of Thornegate', color: '#ffd84f',
-    bio: 'Thornegate\'s new commander. Not the strongest fighter, but every soldier stands taller when his banner flies.',
+    bio: 'Grandchild of the hero-king Elden and Thornegate\'s new commander. Not the strongest fighter, but every soldier stands taller when his banner flies.',
     look: 'young military commander with dark brown hair, blue-and-gold officer coat over steel breastplate, holding a sword and a tall banner with a golden tower emblem',
     attack: { name: 'Fire Order', desc: 'Raises his sword; a guard\'s musket shot strikes the target.',
       fx: [{ t: 'proj', shape: 'bullet', color: '#fff3a0', size: 4, speed: 900, trail: '#ffd84f' }, { t: 'burst', color: '#ffd84f', n: 6 }] },
@@ -176,7 +176,7 @@ export const HEROES = [
   {
     id: 'merrow', name: 'Merrow', rarity: 'SR', job: 'mage', weapon: 'Lightning staff', element: 'Fire/Lightning',
     title: 'Harbor Storm Mage', color: '#5ad1ff',
-    bio: 'A mage from a drowned harbor town. He wants revenge on Mirefall with the lightning at the tip of his staff.',
+    bio: 'A mage whose family lost their harbor town when the Dark Lake rose. He blames Mirefall, and the lightning at the tip of his staff agrees.',
     look: 'young male wizard with messy blue-black hair, storm-grey robe with orange lining, holding a forked staff crackling with lightning and fire',
     attack: { name: 'Storm Fireball', desc: 'A fireball wrapped in lightning that bursts on impact.',
       fx: [{ t: 'proj', shape: 'orb', color: '#ff8a3d', size: 9, speed: 480, trail: '#5ad1ff' }, { t: 'boom', color: '#ff8a3d', r: 40 }] },

@@ -242,20 +242,67 @@ export const STARTING_HEROES = [
 export const NAME_POOL = ['Edda', 'Corvin', 'Lysa', 'Hobb', 'Nell', 'Garrick', 'Wren', 'Dace', 'Mira', 'Tobin', 'Yara', 'Fenn',
   'Bastian', 'Rook', 'Isolde', 'Kestrel', 'Marek', 'Saffi', 'Torva', 'Aldo', 'Briar', 'Juno', 'Cass', 'Odile'];
 
+// Story scenes. The wall (stages) and the dungeon (floors) advance separately, so every scene must make
+// sense whichever side the player finished first. `when` is checked after each stage and night.
 export const STORY = {
   intro: [
-    'Year 412 of the Sun Calendar, third month.',
-    'Thornegate — a fortress city on the southern border of the Aurelion Empire — is the only wall between humanity and the monster hordes of the southern bog.',
-    'Beneath the Dark Lake sleeps Mirefall, the drowned kingdom. From there Duchess Selvira, the Drowned Queen, sends monsters without end.',
-    'You are Commander Rowan Vale, newly arrived at the Thornegate outpost... just as the Ashweb Horde attacks.',
+    'Sixty years ago, a village boy named Elden saved the world. To do it, he drowned a kingdom.',
+    'They made him king. Before he died, he asked his son for only one thing: "Guard this world." He never spoke of Mirefall, the kingdom asleep beneath the Dark Lake.',
+    'Year 412 of the Sun Calendar. In Thornegate, the northern fortress, a bell has begun to ring from under the water. Monsters follow the sound.',
+    'You are Rowan Vale, grandchild of Elden. Your father, the King, sends you north to hold the fortress. Its oldest standing order is one line long: when the bell rings, close the gates. No one remembers why.',
+    'You have barely reached the outpost when the bell rings, and the Ashweb Horde attacks.',
   ],
   afterTutorial: [
     'The outpost has fallen, but your troops made it safely to Thornegate\'s main wall.',
-    'While the Tidal Surge keeps coming, the wall must be held. But as long as Selvira lives, the waves will never stop.',
-    'Every night, send your best party through the dungeon beneath the Dark Lake — but never leave the wall empty.',
+    'You follow the order and close the gates. The water behind them rises. By morning, more monsters are coming.',
+    'The soldiers blame Duchess Selvira, the Drowned Queen of Mirefall. They say the waves will stop when she falls.',
+    'Hold the wall by day. By night, send your best party beneath the Dark Lake to learn who is ringing that bell.',
   ],
-  ending: [
-    'Selvira\'s throne crumbles to the bottom of the lake. The waters of the Dark Lake slowly turn clear.',
-    'The monster waves stop. Thornegate — and the Empire — are saved.',
+  scenes: [
+    { id: 'stage5', title: 'The Bell Below', when: s => s.stage > 5, lines: [
+      'The Ashweb Queen falls. Tangled in her silk is a length of old bell rope, still wet.',
+      'Ilsa checks the watch log twice. "Commander, look at the hours. The bell never rings before we close the gates. It rings after."',
+      'You write to your father and ask him why. He answers: "My father told me to guard this world. He never told me from what. If you find out, tell me."',
+    ] },
+    { id: 'floor5', title: 'The Family Crest', when: s => s.floor > 5, lines: [
+      'Past the Upside-down Tower stands an iron wheel, taller than a house. Its chains run up through the rock, toward Thornegate.',
+      'Merrow wipes the silt from the hub. There is a crest underneath: a single oak above a village gate.',
+      'You know it. It is on your ring. It is the crest of the house of Vale.',
+    ] },
+    { id: 'floor10', title: 'Lanternrest', when: s => s.floor > 10, lines: [
+      'Lanterns burn in windows under the lake. In a small schoolhouse, children recite the morning lesson.',
+      'Sister Calla knows the book. Her grandmother carried the same one out of Mirefall, sixty years ago.',
+      '"Is it still raining outside?" a girl asks. "Teacher says we can go home when it stops." She has been eight years old for sixty years.',
+      'An old lamplighter speaks quietly. "Time stopped here the day the water came. We do not age. But those who lose hope change, and then they climb."',
+    ] },
+    { id: 'stage25', title: 'What the King Did', when: s => s.stage > 25, lines: [
+      'After the battle, Valerian Brightmoor finds you alone on the wall. For ten years the Empire believed him dead.',
+      '"The Crown sent me down to mend the gates," he says. "I saw who was living behind them, and I could not go home and be called a hero."',
+      '"They told me what your grandfather took to his grave. Elden came back from a ruined future to stop the monsters. He drowned Mirefall before the first one was ever born."',
+      '"But there were no monsters in Mirefall, Rowan. Not until he drowned it."',
+    ] },
+    { id: 'floor20', title: 'The Duchess of Mirefall', when: s => s.floor > 20, lines: [
+      'Selvira lowers her blade. Behind her throne turns a second wheel, and her hands are scarred from holding it.',
+      '"You have his face," she says. "Elden is dead, and still I thought he had come to drown us again."',
+      '"Someone always comes back to save the world. They sink us, the drowned become monsters, the monsters ruin the world, and someone goes back again."',
+      '"I never sent the monsters. I held back the water so the rest of us could stay human. One wheel is here. The other is yours."',
+    ] },
+    { id: 'waitWall', title: 'Two Wheels', when: s => s.floor > 20 && s.stage <= 50, lines: [
+      'Both wheels must turn together, and Thornegate\'s will take time to free. Until then, the lost will keep climbing toward the wall.',
+      'Selvira stays at the lower wheel. "Hold until the last wave, Commander. I will listen for your bell."',
+    ] },
+    { id: 'waitFloor', title: 'The Quiet Wall', when: s => s.stage > 50 && s.floor <= 20, lines: [
+      'The last wave breaks. For the first time in months, no one on the wall is shouting.',
+      'Then the bell rings again, far below. Whoever is ringing it is still down there. The answer is at the bottom of the Dark Lake.',
+    ] },
+    { id: 'ending', title: 'The End', when: s => s.stage > 50 && s.floor > 20, lines: [
+      'The lake goes still, and a door of pale light opens on the water. Beyond it is a green valley, sixty years ago, and a village boy with a sword.',
+      'You could step through and save everyone. That is what Elden thought. That is what they all thought.',
+      'You turn your back on the door and put your hands on the wheel. Far below, Selvira takes hold of hers.',
+      'Two bells ring. The gates open. The Dark Lake pours into the old channels, and the roofs of Mirefall rise into the sun.',
+      'In a small schoolhouse the rain stops. The children go outside.',
+      'Your father rides north without his crown. He kneels in the mud of Mirefall and asks its people what they need.',
+      'The door of light closes. This time, no one goes back. Elden asked his family to guard this world. Now it means all of it.',
+    ] },
   ],
 };

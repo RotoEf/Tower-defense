@@ -105,7 +105,7 @@ function hub() {
 function renderTown(body) {
   const order = ['tavern', 'market', 'workshop', 'shop', 'blacksmith', 'church', 'arena', 'academy'];
   const wrap = h('div.town', {},
-    h('div.town-banner', {}, h('div', {}, h('h2', {}, 'Fortress City of Thornegate'), h('p', {}, 'The southern front line of the Aurelion Empire. Build the city, recruit heroes and strengthen the wall before the next wave.'))));
+    h('div.town-banner', {}, h('div', {}, h('h2', {}, 'Fortress City of Thornegate'), h('p', {}, 'The northern front line of the Aurelion Empire. Build the city, recruit heroes and strengthen the wall before the next wave.'))));
   if (state.wallDamage > 0.01) wrap.append(h('div.alert', { onclick: () => openBuilding('workshop') }, `🧱 Wall damaged ${Math.round(state.wallDamage * 100)}%! The next battle starts with ${Math.round((1 - state.wallDamage) * 100)}% wall HP. Repair it at the Fort Workshop.`));
   if (state.spells.length) wrap.append(h('div.alert.magic', { onclick: () => openBuilding('academy') }, `🔮 Ready for the next battle: ${state.spells.map(id => SPELLS[id].icon + ' ' + SPELLS[id].name).join(', ')}`));
   const grid = h('div.bgrid');
@@ -503,9 +503,20 @@ async function afterBattle(sd, wall, res) {
   if (state.merchant) lines.push('<hr>🛒 A <b>Traveling Merchant</b> has come to town with exclusive equipment!');
   await modal(lines.map(l => l.startsWith('<') ? l : `<p>${l}</p>`).join(''), [['Continue']]);
   await nightExpedition();
-  if (state.floor > DUNGEON_FLOORS && !state.cleared) { state.cleared = true; await story(STORY.ending, 'The End'); }
+  await playScenes();
   if (state.stage > MAX_STAGE) await modal('<h3>All 50 stages cleared!</h3>', [['OK']]);
   hub();
+}
+
+// Play every story scene the player has reached but not seen yet, in order
+async function playScenes() {
+  for (const sc of STORY.scenes) {
+    if (state.seen.includes(sc.id) || !sc.when(state)) continue;
+    await story(sc.lines, sc.title);
+    state.seen.push(sc.id);
+    if (sc.id === 'ending') state.cleared = true;
+    save(state);
+  }
 }
 
 // Night expedition: the party explores one dungeon floor as a JRPG (js/dungeon.js)
@@ -536,7 +547,7 @@ async function nightExpedition(test) {
     state.stones.small += small; state.stones.large += large;
     state.boxes.R += 1; if (f % 3 === 0) state.boxes.SR += 1;
     out.push(`<h3>🗝 ${fd.name} cleared!</h3>`, `Party +${xp} XP. 💎 ${small} Small + ${large} Large Magic Stones, 💰 ${res.gold} gold, 1 R box${f % 3 === 0 ? ' + 1 SR box' : ''}.`);
-    if (fd.boss) out.push('<b>Duchess Selvira is defeated!</b>');
+    if (fd.boss) out.push('<b>Duchess Selvira yields!</b>');
     if (fd.town) { state.heroes.forEach(x => x.injured = 0); out.push(`🏮 <b>${TOWN_NAME}</b> found! The survivors there shelter your party: every injured hero in Thornegate is healed too. From now on, a failed expedition deeper than B${TOWN_FLOOR} only injures heroes for 1 stage.`); }
   } else if (res.result === 'retreat') {
     const xp = 10 + f * 5; e.forEach(x => addXp(x, xp));
