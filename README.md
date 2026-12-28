@@ -1,7 +1,9 @@
 # Protect the Empire
 
 Game tower defense PvE berbasis web (HTML5 + JavaScript, tanpa build step).
-Pertahankan kota benteng **Thornegate** dari gelombang monster, sambil mengirim party terbaik menembus dungeon di bawah **Danau Kelam** untuk mengalahkan **Duchess Selvira**.
+Pertahankan kota benteng **Thornegate** dari gelombang monster, sambil mengirim party terbaik menembus dungeon di bawah **Danau Kelam** untuk menemui **Duchess Selvira**.
+
+Cerita: Elden menenggelamkan kerajaan **Mirefall** 60 tahun lalu demi menyelamatkan manusia (kisah game pertama). Kini cucunya, **Rowan Vale**, menjaga benteng utara dari monster yang keluar dari sana. Adegan cerita ada di `STORY` dalam `js/data.js`.
 
 ## Cara main (lokal)
 ```
